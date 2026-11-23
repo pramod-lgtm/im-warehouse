@@ -77,5 +77,5 @@ t('line row is phone friendly (checkbox 22px, qty 64px, wraps long order no)', (
   const r = ctx.pendingLineRowHtml(ctx.pendingRows([J1])[0], true, 'pb');
   assert.ok(/class="pbsel"/.test(r) && /checked/.test(r) && /width:64px/.test(r) && /overflow-wrap:anywhere/.test(r));
 });
-t('sw cache bumped to v43', () => { assert.ok(/im-warehouse-v43/.test(sw)); });
+t('sw cache bumped to v43+', () => { assert.ok(/im-warehouse-v(4[3-9]|[5-9][0-9])/.test(sw)); });
 console.log(passed + ' passed');

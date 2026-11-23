@@ -86,14 +86,26 @@ function val(id) { var e = $(id); return e ? e.value.trim() : ''; }
 var pending = 0; function busy(d) { pending += d; $('loading').classList.toggle('hidden', pending <= 0); }
 function toast(m, t) { var e = $('toast'); e.textContent = m; e.className = 'toast ' + (t || 'ok'); clearTimeout(e._h); e._h = setTimeout(function () { e.className = 'toast hidden'; }, 4000); }
 function fail(e) { toast(e && e.message || String(e), 'err'); }
+/** v44: if the server says busy (lock held by another save / sync), nothing was saved, so retry up to 2 times by itself. */
 function call(action, data, quiet) {
+  var tries = 0;
+  function attempt() {
+    return call1_(action, data, quiet).catch(function (e) {
+      if (!(e && e.busy) || tries >= 2) throw e;
+      tries++; toast('Server busy hai, ' + (tries * 8) + ' sec mein apne aap dobara try kar rahe hain (' + tries + '/2)...', 'err');
+      return new Promise(function (res) { setTimeout(res, tries * 8000); }).then(attempt);
+    });
+  }
+  return attempt();
+}
+function call1_(action, data, quiet) {
   var url = apiUrl(); if (!url) { go('/setup'); return Promise.reject(new Error('API link set nahi hai. Setup screen par /exec link daalein.')); }
   if (!quiet) busy(1);
   return fetch(url, { method: 'POST', redirect: 'follow', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: S.token, action: action, data: data || {} }) })
     .then(function (r) { if (!r.ok) throw new Error('Server error ' + r.status); return r.text(); })
     .then(function (s) { try { return JSON.parse(s); } catch (e) { throw new Error('Bad response. API link / deployment (Anyone access) check karein.'); } },
       function (e) { throw new Error(/Server/.test(e.message) ? e.message : 'Network problem, internet check karein.'); })
-    .then(function (r) { if (!quiet) busy(-1); if (!r.ok) { if (r.auth === false) signOut(true); throw new Error(r.error); } if (!READ_ACTIONS[action]) cacheClear(); return r.data; }, function (e) { if (!quiet) busy(-1); throw e; });
+    .then(function (r) { if (!quiet) busy(-1); if (!r.ok) { if (r.auth === false) signOut(true); var er = new Error(r.error); if (r.busy) er.busy = 1; throw er; } if (!READ_ACTIONS[action]) cacheClear(); return r.data; }, function (e) { if (!quiet) busy(-1); throw e; });
 }
 function signOut(local) { if (!local) call('logout', {}, true).catch(function () {}); cacheClear(true); S.token = null; S.user = null; S.m = null; LS.removeItem('imw_token'); LS.removeItem('imw_user'); go('/login'); }
 function masters(force) {
