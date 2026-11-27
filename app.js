@@ -301,9 +301,18 @@ function route() {
 window.addEventListener('hashchange', route);
 
 // ---------------- hold list (office coordinator)
+function holdAmt(s) { return String(s == null ? '' : s).replace(/₹|\bRs\.?|\bINR\b|[,\s]/gi, ''); }
+function splitHoldLine(l) {
+  if (/\t/.test(l)) return l.split('\t');
+  if (/\|/.test(l)) return l.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|');
+  var c = l.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/);
+  if (c.length > 4) { var tail = c.slice(3); if (tail.every(function (x) { return /^\s*₹?\s*\d+(\.\d+)?\s*$/.test(x.replace(/"/g, '')); })) c = c.slice(0, 3).concat([tail.join('')]); }
+  return c;
+}
 function parseHoldPaste(t) {
-  return String(t || '').split(/\r?\n/).map(function (l) { return l.split(/\t|,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(function (x) { return x.replace(/^"|"$/g, '').trim(); }); })
-    .filter(function (c) { return c[0] && !/^dealer$/i.test(c[0]); }).map(function (c) { return { dealer: c[0], why: c[1] || '', brand: c[2] || '', os: (c[3] || '').replace(/[,₹\s]/g, '') }; });
+  return String(t || '').split(/\r?\n/).map(function (l) { return splitHoldLine(l).map(function (x) { return x.replace(/^\s*"|"\s*$/g, '').trim(); }); })
+    .filter(function (c) { return c[0] && !/^dealer( name)?$/i.test(c[0]) && !/^[-:\s]+$/.test(c.join('')); })
+    .map(function (c) { return { dealer: c[0].replace(/^\s*(\d{1,3}[.)]\s+|[-•*]\s+)/, '').trim(), why: c[1] || '', brand: c[2] || '', os: holdAmt(c[3]) }; });
 }
 function vHoldList(v) {
   Promise.all([call('holdList'), call('orders', { all: 1 })]).then(function (rs) {
@@ -314,7 +323,7 @@ function vHoldList(v) {
       '<div class="card">' + (hl.entries.length ? table(hl.entries, [['dealer_name', 'Dealer', function (x, r) { return holdDealerCell(r); }], ['why', 'Reason'], ['brand', 'Brand'], ['os', 'OS', inr], ['created_by', 'Kisne'], ['id', '', function (x) { return '<button class="sm good" data-ud="' + x + '">Dealer UNHOLD</button> <button class="sm warn" data-rm="' + x + '">Hatao</button>'; }]]) : '<span class="muted">List khali hai.</span>') + '</div>' +
       holdGroupReviewHtml(hl.entries, open) +
       '<details class="card"><summary><b>+ Ek dealer jodein</b></summary><datalist id="dl_hd">' + hl.dealers.map(function (d) { return '<option value="' + h(d.name) + '">'; }).join('') + '</datalist><label>Dealer</label><input id="ad" list="dl_hd" placeholder="Naam search karein"><div class="grid2"><div><label>Reason</label><input id="aw" placeholder="CHEQUE BOUNCE / >100d"></div><div><label>Brand</label><input id="ab" placeholder="TRYLO / C9 / BOTH"></div></div><label>OS (Rs)</label><input id="ao" inputmode="numeric"><button class="primary" id="aa" style="margin-top:8px">Jodein + open orders hold karein</button></details>' +
-      '<details class="card"><summary><b>Nayi list import (purani list replace hogi)</b></summary><p class="small muted">Excel se paste karein: Dealer | Reason | Brand | OS (har line ek dealer).</p><label>List date</label><input id="ld" placeholder="24-Oct" value="' + h(hl.list_date) + '"><textarea id="lp" rows="6" style="width:100%"></textarea><button id="lm" style="margin-top:6px">Match karein</button><div id="lr"></div></details>' +
+      '<details class="card"><summary><b>Nayi list import (purani list replace hogi)</b></summary><p class="small muted">Excel se paste karein: Dealer | Reason | Brand | OS (har line ek dealer). Tab, | ya comma — sab chalega; OS 1,20,127 jaisa bhi theek hai.</p><label>List date</label><input id="ld" placeholder="24-Oct" value="' + h(hl.list_date) + '"><textarea id="lp" rows="6" style="width:100%"></textarea><button id="lm" style="margin-top:6px">Match karein</button><div id="lr"></div></details>' +
       '<div class="card"><h3>Open orders – select karke hold / unhold</h3><input id="oq" placeholder="Dealer / tracking no"><div class="row" style="margin-top:6px"><select id="br">' + S.m.hold_reasons.map(function (x) { return '<option>' + h(x) + '</option>'; }).join('') + '</select><input id="bn" placeholder="Note"></div><div class="row" style="margin-top:6px"><input id="udn" list="dl_hd" placeholder="Dealer naam (list ke bahar wala bhi)"><button class="good" id="udb" style="flex:0;white-space:nowrap">Dealer ke sab orders UNHOLD</button></div><div class="row" style="margin-top:6px"><button class="danger" id="bh">Selected HOLD karein</button><button class="warn" id="bu">Selected UNHOLD karein</button></div><label class="chk"><input type="checkbox" id="oall"> Sab dikh rahe select karein</label><div id="ol"></div></div>';
     function drawOrders() {
       var q = (val('oq') || '').toUpperCase(), f = open.filter(function (o) { return !q || (o.dealer_name + ' ' + (o.track_no || '')).toUpperCase().indexOf(q) >= 0; });
@@ -347,18 +356,29 @@ function vHoldList(v) {
     Array.prototype.forEach.call(document.querySelectorAll('[data-ud]'), function (b) { b.onclick = function () { if (!confirm('Is dealer ko list se hata kar uske sab HOLD orders unhold karein?')) return; call('unholdDealer', { entry_id: Number(b.getAttribute('data-ud')) }).then(function (r) { toast(r.dealer + ': ' + r.orders_unheld + ' orders unhold'); vHoldList(v); }).catch(fail); }; });
     Array.prototype.forEach.call(document.querySelectorAll('[data-rm]'), function (b) { b.onclick = function () { if (!confirm('List se hatayein? (orders ka hold khud nahi hatega)')) return; call('saveHoldDealer', { id: Number(b.getAttribute('data-rm')), remove: 1 }).then(function () { toast('Hata diya'); vHoldList(v); }).catch(fail); }; });
     $('aa').onclick = function () { var d = hl.dealers.filter(function (x) { return x.name === val('ad'); })[0]; if (!d) return toast('Dealer list se chunein', 'err'); call('saveHoldDealer', { dealer_id: d.id, why: val('aw'), brand: val('ab'), os: val('ao') }).then(function (r) { toast('Joda • ' + r.count + ' orders hold'); vHoldList(v); }).catch(fail); };
+    function holdPick(x, d) { x.dealer_id = d ? d.id : ''; x.dealer_src_id = d ? d.src_id : ''; x.master_name = d ? d.name : ''; x.manual = d ? 1 : 0; x.tick = d ? 1 : 0; }
+    function holdTicked(x) { return !!x.dealer_id && (x.tick != null ? !!x.tick : x.status === 'sure'); }
+    function drawMatch() {
+      var bad = { sure: '', maybe: ' <span class="pill st-hold">pakka nahi</span>', none: ' <span class="pill st-hold">unmatched</span>' };
+      $('lr').innerHTML = match.map(function (x, i) {
+        var c = x.candidates || [], has = c.some(function (d) { return String(d.id) === String(x.dealer_id); });
+        var opts = '<option value="">— dealer chunein —</option>' + c.map(function (d) { return '<option value="' + d.id + '"' + (String(d.id) === String(x.dealer_id) ? ' selected' : '') + '>' + h(d.name) + ' (' + d.score + '%)</option>'; }).join('') + (x.dealer_id && !has ? '<option value="' + x.dealer_id + '" selected>' + h(x.master_name) + '</option>' : '');
+        var flag = x.manual ? ' <span class="pill">manual</span>' : x.ambiguous ? ' <span class="pill st-hold">2+ milte-julte dealer — chunein</span>' : bad[x.status] || '';
+        return '<div style="margin:8px 0"><label class="chk"><input type="checkbox" data-m="' + i + '"' + (holdTicked(x) ? ' checked' : '') + (x.dealer_id ? '' : ' disabled') + '> <b>' + h(x.dealer) + '</b> → <b>' + h(x.master_name || '-') + '</b> <span class="small muted">' + (x.dealer_id ? x.score + '% • ' : '') + h(x.why || '-') + ' • ' + h(x.brand || '-') + ' • OS ' + (x.os === '' || x.os == null ? '-' : inr(x.os)) + '</span>' + flag + holdGroupFlag(x.hold_group) + '</label>' +
+          '<div class="row" style="margin-top:2px"><select data-ms="' + i + '">' + opts + '</select><input data-mi="' + i + '" list="dl_hd" placeholder="Ya warehouse dealer naam search karein"></div></div>';
+      }).join('') + '<p class="small muted">' + match.filter(holdTicked).length + ' tick • ' + match.filter(function (x) { return x.status === 'sure'; }).length + ' pakke match. "Pakka nahi" / unmatched wale dealer chun kar tick karein.</p><button class="primary big" id="ls">List save + orders HOLD karein</button>';
+      Array.prototype.forEach.call($('lr').querySelectorAll('[data-m]'), function (b) { b.onchange = function () { match[Number(b.getAttribute('data-m'))].tick = b.checked ? 1 : 0; }; });
+      Array.prototype.forEach.call($('lr').querySelectorAll('[data-ms]'), function (s) { s.onchange = function () { var x = match[Number(s.getAttribute('data-ms'))]; holdPick(x, (x.candidates || []).filter(function (d) { return String(d.id) === s.value; })[0] || hl.dealers.filter(function (d) { return String(d.id) === s.value; })[0] || null); drawMatch(); }; });
+      Array.prototype.forEach.call($('lr').querySelectorAll('[data-mi]'), function (inp) { inp.onchange = function () { var d = hl.dealers.filter(function (y) { return y.name === inp.value; })[0]; if (!d) return toast('Dealer list se chunein', 'err'); holdPick(match[Number(inp.getAttribute('data-mi'))], d); drawMatch(); }; });
+      $('ls').onclick = function () {
+        var pick = match.filter(holdTicked).map(function (x) { var y = Object.assign({}, x); delete y.candidates; delete y.hold_group; return y; });
+        if (!pick.length) return toast('Koi dealer select nahi', 'err'); if (!confirm(pick.length + ' dealers ki nayi list save karein? Purani list hat jayegi.')) return;
+        call('importHoldList', { list_date: val('ld'), rows: pick }).then(function (r) { toast('List: ' + r.entries + ' dealers • ' + r.count + ' orders HOLD'); vHoldList(v); }).catch(fail);
+      };
+    }
     $('lm').onclick = function () {
       var rows = parseHoldPaste(val('lp')); if (!rows.length) return toast('Kuch paste nahi kiya', 'err');
-      call('holdMatch', { rows: rows }).then(function (m) {
-        match = m; var bad = { sure: '', maybe: ' <span class="pill st-hold">pakka nahi</span>', none: ' <span class="pill st-hold">unmatched</span>' };
-        $('lr').innerHTML = m.map(function (x, i) { return '<label class="chk"><input type="checkbox" data-m="' + i + '"' + (x.status === 'sure' ? ' checked' : '') + (x.status === 'none' ? ' disabled' : '') + '> ' + h(x.dealer) + ' → <b>' + h(x.master_name || '-') + '</b> <span class="small muted">' + x.score + '% • ' + h(x.why) + ' • ' + h(x.brand) + ' • OS ' + h(x.os) + '</span>' + bad[x.status] + holdGroupFlag(x.hold_group) + '</label>'; }).join('') +
-          '<p class="small muted">' + m.filter(function (x) { return x.status === 'sure'; }).length + ' pakke match. "Pakka nahi" wale khud check karke tick karein.</p><button class="primary big" id="ls">List save + orders HOLD karein</button>';
-        $('ls').onclick = function () {
-          var pick = Array.prototype.filter.call(document.querySelectorAll('[data-m]'), function (x) { return x.checked; }).map(function (x) { return match[Number(x.getAttribute('data-m'))]; });
-          if (!pick.length) return toast('Koi dealer select nahi', 'err'); if (!confirm(pick.length + ' dealers ki nayi list save karein? Purani list hat jayegi.')) return;
-          call('importHoldList', { list_date: val('ld'), rows: pick }).then(function (r) { toast('List: ' + r.entries + ' dealers • ' + r.count + ' orders HOLD'); vHoldList(v); }).catch(fail);
-        };
-      }).catch(fail);
+      call('holdMatch', { rows: rows }).then(function (m) { match = m; drawMatch(); }).catch(fail);
     };
   }).catch(function (e) { if (/Unknown action/i.test(String(e && e.message || e))) { v.innerHTML = '<div class="card center muted">Hold list abhi chalu nahi hai (server update baaki hai). Thodi der baad try karein.</div>'; return; } fail(e); });
 }
