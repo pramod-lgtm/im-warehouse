@@ -118,7 +118,7 @@ function refreshMastersQuiet() { if (!S.mStale) return; S.mStale = false; call('
 function role() { return S.user && S.user.role; }
 function isMgr() { return role() === 'admin' || role() === 'warehouse_manager'; }
 function isAdmin() { return role() === 'admin'; }
-function can(p, r) { var P = { merge: ['admin', 'warehouse_manager'], view: ['admin', 'warehouse_manager'], bills: ['admin', 'warehouse_manager', 'biller'], hold: ['admin', 'warehouse_manager', 'biller', 'coordinator'], holdmgr: ['admin', 'warehouse_manager', 'coordinator'], delivery: ['admin', 'warehouse_manager', 'dispatch'], sync: ['admin', 'warehouse_manager', 'biller'], manage: ['admin'], recvtime: ['admin', 'warehouse_manager'], routes: ['admin', 'warehouse_manager', 'coordinator'], pendingexec: ['admin', 'warehouse_manager'] }; return (P[p] || []).indexOf(r || role()) >= 0; }
+function can(p, r) { var P = { merge: ['admin', 'warehouse_manager'], view: ['admin', 'warehouse_manager'], bills: ['admin', 'warehouse_manager', 'biller'], hold: ['admin', 'warehouse_manager', 'biller', 'coordinator'], holdmgr: ['admin', 'warehouse_manager', 'coordinator'], delivery: ['admin', 'warehouse_manager', 'dispatch'], sync: ['admin', 'warehouse_manager', 'biller'], manage: ['admin'], recvtime: ['admin', 'warehouse_manager'], routes: ['admin', 'warehouse_manager', 'coordinator'], pendingexec: ['admin', 'warehouse_manager'], bulkfwd: ['admin', 'warehouse_manager'] }; return (P[p] || []).indexOf(r || role()) >= 0; }
 function stageLbl(s) { return (S.m && S.m.stage_label[s]) || s; }
 function ono(o) { return o.order_no || (/^W-/.test(o.src_id) ? o.src_id : '#' + o.id); }
 function trk(o) { return o.track_no ? '<span class="trk">' + h(o.track_no) + '</span> ' : ''; }
@@ -830,7 +830,7 @@ function vQueue(v) {
     if (qs === 'billed') { qs = 'ready'; LS.setItem('imw_qs', qs); }
     var opts = [['', 'Sab dates'], ['today', 'Aaj'], ['yday', 'Kal'], ['week', 'Is hafte'], ['month', 'Is mahine'], ['date', 'Ek date'], ['range', 'From - To']];
     var billedOpts = [['last7', 'Last 7 days'], ['today', 'Aaj'], ['yday', 'Kal'], ['month', 'Is mahine'], ['date', 'Ek date'], ['range', 'From - To']];
-    var stageOpts = [['', 'Sab'], ['punching', 'Punching'], ['picking', 'Picking'], ['checking', 'Checking'], ['billing', 'Billing'], ['packing', 'Packing'], ['ready', 'Ready for despatch'], ['delivered', 'Delivered'], ['hold', 'HOLD'], ['dup', '⚠ Duplicates'], ['pending_bill', 'Pending for billing'], ['pending_left', 'Pending leftover']];
+    var stageOpts = [['', 'Sab'], ['punching', 'Punching'], ['allocate', 'Allocate'], ['picking', 'Picking'], ['checking', 'Checking'], ['billing', 'Billing'], ['packing', 'Packing'], ['ready', 'Ready for despatch'], ['delivered', 'Delivered'], ['hold', 'HOLD'], ['dup', '⚠ Duplicates'], ['pending_bill', 'Pending for billing'], ['pending_left', 'Pending leftover']];
 
     v.innerHTML = '<div class="row"><h2>Meri queue (<span id="qn">' + list.length + '</span>)</h2>' + syncBtn() + '</div><p class="small muted">Last sync: ' + tm(S.m.last_sync) + '</p>' +
       '<div class="row"><select id="qf"></select>' +
@@ -843,12 +843,28 @@ function vQueue(v) {
       if (st === 'hold') return !!Number(o.hold);
       if (st === 'pending_bill') return o.stage !== 'cancelled' && o.stage !== 'dispatched' && ['new', 'punched', 'allocated', 'picked', 'checked'].indexOf(o.stage) >= 0;
       if (st === 'punching') return o.stage === 'new' && !!Number(o.needs_punch);
+      if (st === 'allocate') return (o.stage === 'new' && !Number(o.needs_punch)) || o.stage === 'punched';
       if (st === 'picking') return o.stage === 'allocated';
       if (st === 'checking') return o.stage === 'picked';
       if (st === 'billing') return o.stage === 'checked';
       if (st === 'packing') return o.stage === 'billed';
       if (st === 'pending_left') return o.pending_status === 'open' && Number(o.pending_qty) > 0;
       return o.stage === st;
+    }
+    var fwdSel = {};
+    /** v45 Bulk forward: selection survives lazy-list paging; "select all" ticks every order in the filtered list, not just the drawn cards. */
+    function bindBulkFwd(f, after) {
+      var byId = {}; f.forEach(function (o) { byId[o.id] = o; });
+      function chosen() { return f.filter(function (o) { return fwdSel[o.id]; }); }
+      function paint() {
+        var c = chosen(), b = $('qfwd'); if (!b) return;
+        b.disabled = !c.length; b.textContent = '➡ ' + bulkFwdLabel(c) + (c.length ? ' (' + c.length + ')' : '');
+        if ($('qall')) $('qall').checked = c.length > 0 && c.length === f.length;
+      }
+      $('qlst').onchange = function (e) { var x = e.target; if (!x || !x.classList || !x.classList.contains('qsel')) return; var id = Number(x.dataset.id); if (!byId[id]) return; if (x.checked) fwdSel[id] = 1; else delete fwdSel[id]; paint(); };
+      $('qall').onchange = function () { var on = this.checked; f.forEach(function (o) { if (on) fwdSel[o.id] = 1; else delete fwdSel[o.id]; }); Array.prototype.forEach.call($('qlst').querySelectorAll('.qsel'), function (x) { x.checked = on && !!byId[Number(x.dataset.id)]; }); paint(); };
+      $('qfwd').onclick = function () { var c = chosen(); if (!c.length) return toast('Order select karein', 'err'); openBulkForward(c, function () { fwdSel = {}; fwdSel._qs = qs; after(); }); };
+      paint();
     }
     function qDealerOk(o, q) {
       if (!q) return true;
@@ -983,6 +999,8 @@ function vQueue(v) {
       var f = mid.filter(function (o) { return qStageOk(o, qs); });
       var tp = f.reduce(function (a, o) { return a + (Number(o.pcs) || 0); }, 0);
       var canMark = isMgr() && !!dq;
+      var canFwd = canBulkFwd() && BULK_FWD_CHIPS.indexOf(qs) >= 0 && f.some(function (o) { return !!bulkNext(o); });
+      if (fwdSel._qs !== qs) { fwdSel = {}; fwdSel._qs = qs; }
       var pendHead = '';
       if (dq && dealerPend) {
         var openP = dealerPend.open || [];
@@ -990,9 +1008,11 @@ function vQueue(v) {
       }
       $('qn').textContent = f.length + (r || dq || qs ? ' / ' + list.length : '');
       $('qsum').innerHTML = (bits.length ? bits.join(' · ') + ': ' : 'Sab: ') + '<b>' + f.length + '</b> orders, <b>' + pcs(tp) + '</b>' +
-        (canMark ? ' · <button type="button" class="sm primary" id="qmd">Mark duplicate</button> <span class="small muted">2+ orders select karke mark karein</span>' : '');
-      lazyList($('qlst'), f, function (o) { return card(o, canMark, qs === 'packing' ? packingDeliverBtn(o) : ''); }, { head: pendHead, empty: pendHead ? '' : '<div class="card center muted">' + ((r || dq || qs) ? 'Is filter mein koi order nahi.' : 'Abhi koi kaam nahi. Pack ho chuke orders Ready for despatch tab mein hain.') + '</div>',
+        (canMark ? ' · <button type="button" class="sm primary" id="qmd">Mark duplicate</button> <span class="small muted">2+ orders select karke mark karein</span>' : '') +
+        (canFwd ? '<div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px;align-items:center"><label class="chk" style="margin:0"><input type="checkbox" id="qall"> Sab dikh rahe select karein (' + f.length + ')</label><button type="button" class="sm good" id="qfwd" disabled>➡ Forward</button></div>' : '');
+      lazyList($('qlst'), f, function (o) { var c = card(o, canMark || canFwd, qs === 'packing' ? packingDeliverBtn(o) : ''); return fwdSel[o.id] ? c.replace('class="qsel" data-id="' + o.id + '"', 'class="qsel" data-id="' + o.id + '" checked') : c; }, { head: pendHead, empty: pendHead ? '' : '<div class="card center muted">' + ((r || dq || qs) ? 'Is filter mein koi order nahi.' : 'Abhi koi kaam nahi. Pack ho chuke orders Ready for despatch tab mein hain.') + '</div>',
         after: function (el) { if (qs === 'packing') bindDirectDeliver(el, f, function () { vQueue(v); }); } });
+      if (canFwd) bindBulkFwd(f, function () { vQueue(v); });
       Array.prototype.forEach.call(v.querySelectorAll('[data-pex]'), function (b) { b.onclick = function () { var id = Number(b.getAttribute('data-pex')); var o = ((dealerPend && dealerPend.open) || []).filter(function (x) { return Number(x.id) === id; })[0]; if (o) openPendingExec(o, function () { vQueue(v); }); }; });
       if (canMark && $('qmd')) $('qmd').onclick = function () {
         var ids = Array.prototype.map.call(v.querySelectorAll('.qsel:checked'), function (x) { return Number(x.dataset.id); });
@@ -1237,6 +1257,62 @@ function vDups(v) {
       (dupGroupCardsHtml(groups, isMgr()) || '<div class="card center muted">Koi possible duplicate nahi 👍</div>');
     bindDupGroupActions(v, groups, function () { vDups(v); });
   }).catch(fail);
+}
+
+// ---------------- v45 Bulk forward (manager / admin)
+var BULK_FWD_CHIPS = ['', 'punching', 'allocate', 'picking', 'checking', 'billing', 'packing'];
+/** Where each step sends the order, named like the Meri queue chips. */
+var FWD_TO = { punch: 'Allocate', allocate: 'Picking', pick: 'Checking', check: 'Billing', bill: 'Packing', pack: 'Ready for despatch' };
+var FWD_FROM = { punch: 'Punching', allocate: 'Allocate', pick: 'Picking', check: 'Checking', bill: 'Billing', pack: 'Packing' };
+function canBulkFwd() { return can('bulkfwd') && !!(S.m && S.m.features && S.m.features.bulk_forward); }
+/** Same mapping as the backend bulkNextAction: stops at packing (dispatch needs delivery allocation). */
+function bulkNext(o) { if (!o) return ''; if (o.stage === 'new') return Number(o.needs_punch) ? 'punch' : 'allocate'; return { punched: 'allocate', allocated: 'pick', picked: 'check', checked: 'bill', billed: 'pack' }[o.stage] || ''; }
+function bulkFwdLabel(list) {
+  var acts = {}; (list || []).forEach(function (o) { var a = bulkNext(o); if (a) acts[a] = 1; });
+  var k = Object.keys(acts); return k.length === 1 ? 'Forward to ' + FWD_TO[k[0]] : 'Agle stage par bhejo';
+}
+function commonVal(list, key) { var v = null; for (var i = 0; i < list.length; i++) { var x = list[i][key] || ''; if (v === null) v = x; else if (v !== x) return ''; } return v || ''; }
+function openBulkForward(orders, after) {
+  var groups = {}, held = [], none = [];
+  orders.forEach(function (o) { if (Number(o.hold)) return held.push(o); var a = bulkNext(o); if (!a) return none.push(o); (groups[a] = groups[a] || []).push(o); });
+  var acts = ['punch', 'allocate', 'pick', 'check', 'bill', 'pack'].filter(function (a) { return groups[a]; }), go = acts.reduce(function (n, a) { return n + groups[a].length; }, 0);
+  var tag = function (o) { return h(o.track_no || o.order_no || '#' + o.id) + ' <span class="small muted">' + h(o.dealer_name) + '</span>'; };
+  var html = '<h3>Bulk forward (' + orders.length + ' orders)</h3><div class="small">' + acts.map(function (a) { return '<div>• <b>' + groups[a].length + '</b> ' + FWD_FROM[a] + ' → <b>' + FWD_TO[a] + '</b></div>'; }).join('') + '</div>' +
+    (held.length ? '<p class="small short">⛔ ' + held.length + ' order HOLD par hain, forward NAHI honge: ' + held.slice(0, 8).map(tag).join(', ') + (held.length > 8 ? ' ...' : '') + '</p>' : '') +
+    (none.length ? '<p class="small muted">' + none.length + ' order is stage se bulk forward nahi hote (skip).</p>' : '');
+  if (groups.allocate) html += '<div class="card" style="margin:6px 0"><b>Allocate (' + groups.allocate.length + ')</b><p class="small muted">Khali (-) chhodein to jo pehle se assign hai wahi rahega.</p><div class="grid2"><div>' + whoSel('bf_picker', 'picker', commonVal(groups.allocate, 'picker_name'), 'Pick kaun karega (sab ke liye)') + '</div><div>' + whoSel('bf_checker', 'checker', '', 'Check kaun karega') + '</div><div>' + whoSel('bf_biller', 'biller', '', 'Bill kaun karega') + '</div><div>' + whoSel('bf_packer', 'packer', '', 'Pack kaun karega') + '</div></div></div>';
+  var doneActs = acts.filter(function (a) { return a !== 'allocate'; });
+  if (doneActs.length) html += '<div class="card" style="margin:6px 0">' + whoSel('bf_done', STEP_ROLE[doneActs[0]][0], '', 'Kisne kiya (sab ke liye)') + '<p class="small muted">Khali (-) = har order par jo assign hai (koi nahi to aapka naam).</p></div>';
+  if (groups.pick) html += '<p class="small short">Picking: poori order qty picked maani jayegi. Kisi order mein maal short hai to use hata kar order page se pick karein.</p>';
+  if (groups.bill) html += '<div class="card" style="margin:6px 0"><b>Billing (' + groups.bill.length + ')</b><p class="small muted">Har order ka invoice no. ERP se aaya invoice pehle se ho to khali chhod sakte hain. Bina invoice wale skip honge.</p>' + groups.bill.map(function (o) { return '<div class="row" style="gap:6px;align-items:center;margin-top:4px"><span style="flex:1;min-width:120px">' + tag(o) + '</span><input class="bf_inv" data-id="' + o.id + '" placeholder="' + (o.invoice_no ? 'Inv ' + h(o.invoice_no) + ' (khali = yahi)' : 'Invoice no') + '" style="flex:1;min-width:110px"><input class="bf_bq" data-id="' + o.id + '" type="number" min="0" placeholder="Billed pcs" style="width:90px"></div>'; }).join('') + '</div>';
+  if (groups.pack) html += '<div class="card" style="margin:6px 0"><b>Packing (' + groups.pack.length + ')</b><div class="row" style="gap:6px;align-items:center;margin-top:4px"><span style="flex:1;min-width:120px">Sab mein same</span><input id="bf_ball" type="number" min="0" placeholder="Baby box" style="width:90px"><input id="bf_call" type="number" min="0" placeholder="Carton" style="width:90px"><button type="button" class="sm" id="bf_fill">Bharo</button></div>' + groups.pack.map(function (o) { var t = parseBoxTypes(o); return '<div class="row" style="gap:6px;align-items:center;margin-top:4px"><span style="flex:1;min-width:120px">' + tag(o) + '</span><input class="bf_bb" data-id="' + o.id + '" type="number" min="0" placeholder="Baby box" value="' + (t.baby_box || '') + '" style="width:90px"><input class="bf_cb" data-id="' + o.id + '" type="number" min="0" placeholder="Carton" value="' + (t.carton || '') + '" style="width:90px"></div>'; }).join('') + '<p class="small muted">Box khali = woh order skip.</p></div>';
+  html += '<button class="good big" id="bf_go" style="margin-top:10px"' + (go ? '' : ' disabled') + '>✔ ' + go + ' orders forward karein</button>';
+  var d = sheet(html);
+  if ($('bf_fill')) $('bf_fill').onclick = function () { var b = val('bf_ball'), c = val('bf_call'); Array.prototype.forEach.call(d.querySelectorAll('.bf_bb'), function (x) { x.value = b; }); Array.prototype.forEach.call(d.querySelectorAll('.bf_cb'), function (x) { x.value = c; }); };
+  $('bf_go').onclick = function () {
+    var b = this, ids = [], stages = {}, per = {};
+    acts.forEach(function (a) { groups[a].forEach(function (o) { ids.push(o.id); stages[o.id] = o.stage; }); });
+    held.forEach(function (o) { ids.push(o.id); stages[o.id] = o.stage; }); /* server skips + reports them */
+    var p = { ids: ids, stages: stages, per: per };
+    if (groups.allocate) {
+      var pn = whoVal('bf_picker'); if (pn) { p.picker_name = pn; var pu = S.m.users.filter(function (u) { return u.name === pn; })[0]; if (pu) p.picker_id = pu.id; }
+      ['checker', 'biller', 'packer'].forEach(function (k) { var x = whoVal('bf_' + k); if (x) p[k + '_name'] = x; });
+    }
+    if (doneActs.length) { var dn = whoVal('bf_done'); if (dn) p.done_by = dn; }
+    Array.prototype.forEach.call(d.querySelectorAll('.bf_inv'), function (x) { if (x.value.trim()) (per[x.dataset.id] = per[x.dataset.id] || {}).invoice_no = x.value.trim(); });
+    Array.prototype.forEach.call(d.querySelectorAll('.bf_bq'), function (x) { if (x.value !== '') (per[x.dataset.id] = per[x.dataset.id] || {}).billed_qty = x.value; });
+    Array.prototype.forEach.call(d.querySelectorAll('.bf_bb'), function (x) { if (x.value !== '') (per[x.dataset.id] = per[x.dataset.id] || {}).baby_boxes = x.value; });
+    Array.prototype.forEach.call(d.querySelectorAll('.bf_cb'), function (x) { if (x.value !== '') (per[x.dataset.id] = per[x.dataset.id] || {}).carton_boxes = x.value; });
+    if (!confirm(go + ' orders aage bhejein?\n' + acts.map(function (a) { return groups[a].length + ' → ' + FWD_TO[a]; }).join('\n') + (held.length ? '\n' + held.length + ' HOLD wale skip honge.' : ''))) return;
+    b.disabled = true;
+    call('bulkForward', p).then(function (r) {
+      d.remove();
+      var rs = Object.keys(r.reasons || {}).map(function (k) { return k + ' ' + r.reasons[k]; }).join(', ');
+      toast('Forward ho gaye: ' + r.forwarded + (r.skipped_count ? ' • skip ' + r.skipped_count + ' (' + rs + ')' : ''), r.forwarded ? 'ok' : 'err');
+      if (r.skipped_count) sheet('<h3>Forward: ' + r.forwarded + ' • Skip: ' + r.skipped_count + '</h3>' + r.skipped.map(function (s) { return '<div class="chk"><a data-close href="#/o/' + s.id + '">' + h(s.track_no || '#' + s.id) + '</a> <span class="small">' + h(s.dealer_name || '') + '</span> <span class="small short">' + h(s.reason) + '</span></div>'; }).join(''));
+      if (after) after();
+    }).catch(function (e) { b.disabled = false; fail(e); });
+  };
 }
 
 // ---------------- order detail
