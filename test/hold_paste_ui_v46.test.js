@@ -32,5 +32,5 @@ t('match UI: unmatched / ambiguous rows get a candidate select + dealer search (
   assert.ok(!/x\.status === 'none' \? ' disabled'/.test(v)); // v45 disabled unmatched rows with no way to fix them
   assert.ok(/call\('importHoldList', \{ list_date: val\('ld'\), rows: pick \}\)/.test(v));
 });
-t('sw cache bumped to v46', () => { assert.ok(/const C='im-warehouse-v46'/.test(sw)); });
+t('sw cache bumped to v46 or later', () => { assert.ok(Number((sw.match(/const C='im-warehouse-v(\d+)'/) || [])[1]) >= 46); });
 console.log(n + ' passed');

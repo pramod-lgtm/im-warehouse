@@ -118,7 +118,7 @@ function refreshMastersQuiet() { if (!S.mStale) return; S.mStale = false; call('
 function role() { return S.user && S.user.role; }
 function isMgr() { return role() === 'admin' || role() === 'warehouse_manager'; }
 function isAdmin() { return role() === 'admin'; }
-function can(p, r) { var P = { merge: ['admin', 'warehouse_manager'], view: ['admin', 'warehouse_manager'], bills: ['admin', 'warehouse_manager', 'biller'], hold: ['admin', 'warehouse_manager', 'biller', 'coordinator'], holdmgr: ['admin', 'warehouse_manager', 'coordinator'], delivery: ['admin', 'warehouse_manager', 'dispatch'], sync: ['admin', 'warehouse_manager', 'biller'], manage: ['admin'], recvtime: ['admin', 'warehouse_manager'], routes: ['admin', 'warehouse_manager', 'coordinator'], pendingexec: ['admin', 'warehouse_manager'], bulkfwd: ['admin', 'warehouse_manager'] }; return (P[p] || []).indexOf(r || role()) >= 0; }
+function can(p, r) { var P = { merge: ['admin', 'warehouse_manager'], view: ['admin', 'warehouse_manager'], bills: ['admin', 'warehouse_manager', 'biller'], hold: ['admin', 'warehouse_manager', 'biller', 'coordinator'], holdmgr: ['admin', 'warehouse_manager', 'coordinator'], delivery: ['admin', 'warehouse_manager', 'dispatch'], sync: ['admin', 'warehouse_manager', 'biller'], manage: ['admin'], recvtime: ['admin', 'warehouse_manager'], routes: ['admin', 'warehouse_manager', 'coordinator'], pendingexec: ['admin', 'warehouse_manager'], bulkfwd: ['admin', 'warehouse_manager'], bulkdeliv: ['admin', 'warehouse_manager', 'dispatch'] }; return (P[p] || []).indexOf(r || role()) >= 0; }
 function stageLbl(s) { return (S.m && S.m.stage_label[s]) || s; }
 function ono(o) { return o.order_no || (/^W-/.test(o.src_id) ? o.src_id : '#' + o.id); }
 function trk(o) { return o.track_no ? '<span class="trk">' + h(o.track_no) + '</span> ' : ''; }
@@ -871,7 +871,7 @@ function vQueue(v) {
       if (st === 'pending_left') return o.pending_status === 'open' && Number(o.pending_qty) > 0;
       return o.stage === st;
     }
-    var fwdSel = {};
+    var fwdSel = {}, dlvSel = {};
     /** v45 Bulk forward: selection survives lazy-list paging; "select all" ticks every order in the filtered list, not just the drawn cards. */
     function bindBulkFwd(f, after) {
       var byId = {}; f.forEach(function (o) { byId[o.id] = o; });
@@ -942,8 +942,10 @@ function vQueue(v) {
       var msg = billed.needDeploy
         ? 'Server update baaki hai — Ready for despatch ke liye Code_v36.gs deploy karein.'
         : (lo.length ? '<b>' + lo.length + '</b> orders pack ho chuke (<b>' + rdy + '</b> dispatch baaki). Billed par packing Packing chip se hoti hai.' : 'Is date range mein koi pack hua order nahi.');
-      $('qsum').innerHTML = bits.join(' · ') + ': ' + msg + (lo.length ? ' <button type="button" class="sm" id="bex">CSV</button>' : '');
-      lazyList($('qlst'), lo, function (o) { return card(o); }, { empty: '<div class="card center muted">' + (billed.needDeploy ? 'Ready for despatch tab server update ke baad khulega.' : 'Is filter mein koi ready order nahi.') + '</div>' });
+      var canDl = !billed.needDeploy && canBulkDeliv() && lo.some(bulkDelivOk);
+      $('qsum').innerHTML = bits.join(' · ') + ': ' + msg + (lo.length ? ' <button type="button" class="sm" id="bex">CSV</button>' : '') + (canDl ? bulkDelivBar('q', lo.length) : '');
+      lazyList($('qlst'), lo, function (o) { return canDl ? bulkDelivCard(card(o, true), o, dlvSel) : card(o); }, { empty: '<div class="card center muted">' + (billed.needDeploy ? 'Ready for despatch tab server update ke baad khulega.' : 'Is filter mein koi ready order nahi.') + '</div>' });
+      if (canDl) bindBulkDeliv('q', $('qlst'), lo, dlvSel, function () { vQueue(v); });
       if ($('bex')) $('bex').onclick = function () {
         csv(lo.map(function (o) { var t = parseBoxTypes(o); return { billed_at: o.billed_at, bill_date: o.billed_at, invoice_no: o.invoice_no, tracking_no: o.track_no, order: o.order_no || o.id, dealer: o.dealer_name, stage: o.stage, pcs: o.pcs, billed_value: o.billed_value, boxes: o.boxes || '', baby_boxes: t.baby_box || '', carton_boxes: t.carton || '', box_detail: formatBoxes(o) }; }), 'ready-for-despatch');
       };
@@ -1277,6 +1279,64 @@ function vDups(v) {
       (dupGroupCardsHtml(groups, isMgr()) || '<div class="card center muted">Koi possible duplicate nahi 👍</div>');
     bindDupGroupActions(v, groups, function () { vDups(v); });
   }).catch(fail);
+}
+
+// ---------------- v47 Bulk Delivered (Ready for despatch -> Delivered)
+/** Same roles as the single Delivered step (backend PERM.bulkdeliv): admin, warehouse manager, dispatch. Hidden until the backend says bulk_deliver. */
+function canBulkDeliv() { return can('bulkdeliv') && !!(S.m && S.m.features && S.m.features.bulk_deliver); }
+/** Ready for despatch orders that can go to Delivered: packed (dispatch + deliver together) or dispatched; not HOLD. */
+function bulkDelivOk(o) { return !!o && (o.stage === 'packed' || o.stage === 'dispatched') && !Number(o.hold); }
+function bulkDelivLabel(n) { return '✔ Delivered mark karein' + (n ? ' (' + n + ')' : ''); }
+/** Bar above the Ready for despatch list. p = id prefix ('q' Meri queue, 'sq' Store orders). */
+function bulkDelivBar(p, n) {
+  return '<div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px;align-items:center"><label class="chk" style="margin:0"><input type="checkbox" id="' + p + 'dall"> Sab dikh rahe select karein (' + n + ')</label><button type="button" class="sm good" id="' + p + 'dlv" disabled>' + bulkDelivLabel(0) + '</button></div>';
+}
+/** Card html with the tick kept across lazy-list paging. */
+function bulkDelivCard(html, o, sel) { return sel[o.id] ? html.replace('class="qsel" data-id="' + o.id + '"', 'class="qsel" data-id="' + o.id + '" checked') : html; }
+/** Wire checkboxes, select all visible and the button. list = shown orders, sel = {id:1} kept by the caller. */
+function bindBulkDeliv(p, listEl, list, sel, after) {
+  var byId = {}; list.forEach(function (o) { byId[o.id] = o; });
+  function chosen() { return list.filter(function (o) { return sel[o.id]; }); }
+  function paint() {
+    var c = chosen(), b = $(p + 'dlv'); if (!b) return;
+    b.disabled = !c.length; b.textContent = bulkDelivLabel(c.length);
+    if ($(p + 'dall')) $(p + 'dall').checked = c.length > 0 && c.length === list.length;
+  }
+  listEl.onchange = function (e) { var x = e.target; if (!x || !x.classList || !x.classList.contains('qsel')) return; var id = Number(x.dataset.id); if (!byId[id]) return; if (x.checked) sel[id] = 1; else delete sel[id]; paint(); };
+  $(p + 'dall').onchange = function () { var on = this.checked; list.forEach(function (o) { if (on) sel[o.id] = 1; else delete sel[o.id]; }); Array.prototype.forEach.call(listEl.querySelectorAll('.qsel'), function (x) { x.checked = on && !!byId[Number(x.dataset.id)]; }); paint(); };
+  $(p + 'dlv').onclick = function () { var c = chosen(); if (!c.length) return toast('Order select karein', 'err'); openBulkDeliver(c, function () { Object.keys(sel).forEach(function (k) { delete sel[k]; }); after(); }); };
+  paint();
+}
+function openBulkDeliver(orders, after) {
+  var disp = [], pack = [], held = [], none = [];
+  orders.forEach(function (o) { if (Number(o.hold)) return held.push(o); if (o.stage === 'dispatched') return disp.push(o); if (o.stage === 'packed') return pack.push(o); none.push(o); });
+  var go = disp.length + pack.length;
+  var tag = function (o) { return h(o.track_no || o.order_no || '#' + o.id) + ' <span class="small muted">' + h(o.dealer_name) + '</span>'; };
+  var html = '<h3>Delivered mark karein (' + orders.length + ' orders)</h3><div class="small">' +
+    (disp.length ? '<div>• <b>' + disp.length + '</b> Dispatch ho chuke → <b>Delivered</b></div>' : '') +
+    (pack.length ? '<div>• <b>' + pack.length + '</b> Pack / dispatch baaki → <b>Dispatch + Delivered</b> ek saath (delivery allocation wala mode / vehicle hi rahega)</div>' : '') + '</div>' +
+    (held.length ? '<p class="small short">⛔ ' + held.length + ' order HOLD par hain, Delivered NAHI honge: ' + held.slice(0, 8).map(tag).join(', ') + (held.length > 8 ? ' ...' : '') + '</p>' : '') +
+    (none.length ? '<p class="small muted">' + none.length + ' order Ready for despatch mein nahi (skip).</p>' : '') +
+    '<div class="card" style="margin:6px 0">' + whoSel('bd_done', 'dispatch', '', 'Kisne deliver kiya (sab ke liye)') + '<p class="small muted">Khali (-) = har order par jo pehle se likha hai (koi nahi to aapka naam).</p></div>' +
+    '<button class="good big" id="bd_go" style="margin-top:10px"' + (go ? '' : ' disabled') + '>✔ ' + go + ' orders Delivered karein</button>';
+  var d = sheet(html);
+  $('bd_go').onclick = function () {
+    var b = this, ids = [], stages = {};
+    disp.concat(pack, held).forEach(function (o) { ids.push(o.id); stages[o.id] = o.stage; }); /* server skips + reports HOLD */
+    var p = { ids: ids, stages: stages }, dn = whoVal('bd_done'); if (dn) p.done_by = dn;
+    if (!confirm(go + ' orders Delivered mark karein?' + (pack.length ? '\n' + pack.length + ' pack wale pehle Dispatch, phir Delivered honge.' : '') + (held.length ? '\n' + held.length + ' HOLD wale skip honge.' : '') + '\nYeh wapas nahi hota.')) return;
+    b.disabled = true;
+    call('bulkDeliver', p).then(function (r) {
+      d.remove();
+      var rs = Object.keys(r.reasons || {}).map(function (k) { return k + ' ' + r.reasons[k]; }).join(', ');
+      toast('Delivered ho gaye: ' + r.delivered + (r.skipped_count ? ' • skip ' + r.skipped_count + ' (' + rs + ')' : ''), r.delivered ? 'ok' : 'err');
+      sheet('<h3>Delivered: ' + r.delivered + ' • Skip: ' + (r.skipped_count || 0) + '</h3>' +
+        (r.via_dispatch ? '<p class="small">' + r.via_dispatch + ' pack wale orders ka Dispatch bhi isi ke saath ho gaya.</p>' : '') +
+        (r.delivered ? '<p class="small muted">Yeh orders ab Delivered tab mein hain.</p>' : '') +
+        (r.skipped || []).map(function (s) { return '<div class="chk"><a data-close href="#/o/' + s.id + '">' + h(s.track_no || '#' + s.id) + '</a> <span class="small">' + h(s.dealer_name || '') + '</span> <span class="small short">' + h(s.reason) + '</span></div>'; }).join(''));
+      if (after) after();
+    }).catch(function (e) { b.disabled = false; fail(e); });
+  };
 }
 
 // ---------------- v45 Bulk forward (manager / admin)
@@ -1764,8 +1824,9 @@ function vStoreQueue(v) {
       q = String(q).toUpperCase();
       return (storeOf(o) + ' ' + String(o.dealer_name || '') + ' ' + String(o.track_no || '') + ' ' + ono(o) + ' ' + String(o.invoice_no || '')).toUpperCase().indexOf(q) >= 0;
     }
-    function scard(o) {
-      return card(o, false, packingDeliverBtn(o) + '<div class="small" style="margin-top:4px">🏬 <b>' + h(storeOf(o)) + '</b> ' + photoFlags(o) + '</div>');
+    var sdlvSel = {};
+    function scard(o, sel) {
+      return card(o, sel === true, packingDeliverBtn(o) + '<div class="small" style="margin-top:4px">🏬 <b>' + h(storeOf(o)) + '</b> ' + photoFlags(o) + '</div>');
     }
     function leftoverStoreCard(o) {
       var c = leftoverCard(o);
@@ -1826,8 +1887,10 @@ function vStoreQueue(v) {
       var msg = billed.needDeploy
         ? 'Server update baaki hai — Ready for despatch ke liye Code_v36.gs deploy karein.'
         : (lo.length ? '<b>' + lo.length + '</b> store orders pack ho chuke (<b>' + lo.filter(function (o) { return o.stage === 'packed'; }).length + '</b> dispatch baaki).' : 'Is date range mein koi pack hua store order nahi.');
-      $('sqsum').innerHTML = bits.join(' · ') + ': ' + msg + (lo.length ? ' <button type="button" class="sm" id="sbex">CSV</button>' : '');
-      $('sqlst').innerHTML = lo.length ? lo.map(scard).join('') : '<div class="card center muted">' + (billed.needDeploy ? 'Ready for despatch tab server update ke baad khulega.' : 'Is filter mein koi ready store order nahi.') + '</div>';
+      var canDl = !billed.needDeploy && canBulkDeliv() && lo.some(bulkDelivOk);
+      $('sqsum').innerHTML = bits.join(' · ') + ': ' + msg + (lo.length ? ' <button type="button" class="sm" id="sbex">CSV</button>' : '') + (canDl ? bulkDelivBar('sq', lo.length) : '');
+      $('sqlst').innerHTML = lo.length ? lo.map(function (o) { return canDl ? bulkDelivCard(scard(o, true), o, sdlvSel) : scard(o); }).join('') : '<div class="card center muted">' + (billed.needDeploy ? 'Ready for despatch tab server update ke baad khulega.' : 'Is filter mein koi ready store order nahi.') + '</div>';
+      if (canDl) bindBulkDeliv('sq', $('sqlst'), lo, sdlvSel, function () { vStoreQueue(v); });
       if ($('sbex')) $('sbex').onclick = function () {
         csv(lo.map(function (o) { var t = parseBoxTypes(o); return { billed_at: o.billed_at, invoice_no: o.invoice_no, tracking_no: o.track_no, order: o.order_no || o.id, store: storeOf(o), dealer: o.dealer_name, stage: o.stage, pcs: o.pcs, billed_value: o.billed_value, boxes: o.boxes || '', baby_boxes: t.baby_box || '', carton_boxes: t.carton || '', box_detail: formatBoxes(o) }; }), 'store-ready-for-despatch');
       };
