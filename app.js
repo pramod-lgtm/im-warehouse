@@ -118,7 +118,7 @@ function refreshMastersQuiet() { if (!S.mStale) return; S.mStale = false; call('
 function role() { return S.user && S.user.role; }
 function isMgr() { return role() === 'admin' || role() === 'warehouse_manager'; }
 function isAdmin() { return role() === 'admin'; }
-function can(p, r) { var P = { merge: ['admin', 'warehouse_manager'], view: ['admin', 'warehouse_manager'], bills: ['admin', 'warehouse_manager', 'biller'], hold: ['admin', 'warehouse_manager', 'biller', 'coordinator'], holdmgr: ['admin', 'warehouse_manager', 'coordinator'], delivery: ['admin', 'warehouse_manager', 'dispatch'], sync: ['admin', 'warehouse_manager', 'biller'], manage: ['admin'], recvtime: ['admin', 'warehouse_manager'], routes: ['admin', 'warehouse_manager', 'coordinator'], pendingexec: ['admin', 'warehouse_manager'], bulkfwd: ['admin', 'warehouse_manager'], bulkdeliv: ['admin', 'warehouse_manager', 'dispatch'] }; return (P[p] || []).indexOf(r || role()) >= 0; }
+function can(p, r) { var P = { merge: ['admin', 'warehouse_manager'], view: ['admin', 'warehouse_manager'], bills: ['admin', 'warehouse_manager', 'biller'], hold: ['admin', 'warehouse_manager', 'biller', 'coordinator'], holdmgr: ['admin', 'warehouse_manager', 'coordinator'], delivery: ['admin', 'warehouse_manager', 'dispatch'], sync: ['admin', 'warehouse_manager', 'biller'], manage: ['admin'], recvtime: ['admin', 'warehouse_manager'], routes: ['admin', 'warehouse_manager', 'coordinator'], pendingexec: ['admin', 'warehouse_manager'], bulkfwd: ['admin', 'warehouse_manager'], bulkdeliv: ['admin', 'warehouse_manager', 'dispatch'], po: ['admin', 'warehouse_manager', 'coordinator'], pomgr: ['admin', 'warehouse_manager'] }; return (P[p] || []).indexOf(r || role()) >= 0; }
 function stageLbl(s) { return (S.m && S.m.stage_label[s]) || s; }
 function ono(o) { return o.order_no || (/^W-/.test(o.src_id) ? o.src_id : '#' + o.id); }
 function trk(o) { return o.track_no ? '<span class="trk">' + h(o.track_no) + '</span> ' : ''; }
@@ -169,7 +169,7 @@ function csv(rows, name) {
 function sheet(html) { var d = document.createElement('div'); d.className = 'sheet'; d.innerHTML = '<div>' + html + '<button class="big" data-close style="margin-top:10px">Band karein</button></div>'; d.addEventListener('click', function (e) { if (e.target === d || e.target.hasAttribute('data-close')) d.remove(); }); document.body.appendChild(d); return d; }
 
 // ---------------- v41 speed layer: local cache (stale-while-revalidate), one batched round trip per screen, lazy lists
-var READ_ACTIONS = { archiveSearch: 1, archivePreview: 1, storeOrders: 1, masters: 1, me: 1, orders: 1, order: 1, dupList: 1, pendingLeft: 1, billedOrders: 1, dealerPending: 1, dealers: 1, dashboard: 1, clusters: 1, holdList: 1, purchaseList: 1, unmatchedBills: 1, routesList: 1, kalDelivery: 1, vanLogList: 1, unmappedDealers: 1, exportOrders: 1, performance: 1, fulfilment: 1, users: 1, staffList: 1, mergeData: 1, mergeOrdersOf: 1, deleteLog: 1, batch: 1, ping: 1, logout: 1 };
+var READ_ACTIONS = { poData: 1, poGet: 1, supplierImportPreview: 1, archiveSearch: 1, archivePreview: 1, storeOrders: 1, masters: 1, me: 1, orders: 1, order: 1, dupList: 1, pendingLeft: 1, billedOrders: 1, dealerPending: 1, dealers: 1, dashboard: 1, clusters: 1, holdList: 1, purchaseList: 1, unmatchedBills: 1, routesList: 1, kalDelivery: 1, vanLogList: 1, unmappedDealers: 1, exportOrders: 1, performance: 1, fulfilment: 1, users: 1, staffList: 1, mergeData: 1, mergeOrdersOf: 1, deleteLog: 1, batch: 1, ping: 1, logout: 1 };
 var CACHE_MAX_CHARS = 1800000;
 function cachePrefix() { return 'imw_c:' + ((S.user && S.user.id) || 0) + ':'; }
 function cacheGet(key) { try { var s = LS.getItem(cachePrefix() + key); return s ? { s: s, v: JSON.parse(s) } : null; } catch (e) { return null; } }
@@ -242,7 +242,7 @@ function lazyList(el, items, toHtml, opt) {
 }
 // ---------------- router
 function go(p) { if (location.hash !== '#' + p) location.hash = '#' + p; else route(); }
-var NAV = [['/q', '📋', 'Meri queue', null], ['/sq', '🛍️', 'Store orders', null], ['/all', '🏬', 'Sab orders', 'view'], ['/merge', '🔗', 'Merge', 'merge'], ['/dup', '⚠️', 'Duplicates', 'view'], ['/cl', '📍', 'Cluster', 'view'], ['/dl', '🏪', 'Dealers', 'view'], ['/bills', '🧾', 'Billing', 'bills'], ['/disp', '🚚', 'Delivery', 'delivery'], ['/kal', '🚐', 'Kal delivery', 'delivery'], ['/van', '🗺️', 'Van plan', 'routes'], ['/dash', '📊', 'Dashboard', 'view'], ['/perf', '📈', 'Performance', 'view'], ['/ful', '📦', 'Fulfilment', 'view'], ['/hl', '⛔', 'Hold list', 'holdmgr'], ['/arch', '🗄️', 'Archive', 'pendingexec'], ['/dellog', '🗑️', 'Delete log', 'manage'], ['/admin', '⚙️', 'Admin', 'manage']];
+var NAV = [['/q', '📋', 'Meri queue', null], ['/sq', '🛍️', 'Store orders', null], ['/all', '🏬', 'Sab orders', 'view'], ['/merge', '🔗', 'Merge', 'merge'], ['/dup', '⚠️', 'Duplicates', 'view'], ['/cl', '📍', 'Cluster', 'view'], ['/dl', '🏪', 'Dealers', 'view'], ['/bills', '🧾', 'Billing', 'bills'], ['/disp', '🚚', 'Delivery', 'delivery'], ['/kal', '🚐', 'Kal delivery', 'delivery'], ['/van', '🗺️', 'Van plan', 'routes'], ['/dash', '📊', 'Dashboard', 'view'], ['/perf', '📈', 'Performance', 'view'], ['/ful', '📦', 'Fulfilment', 'view'], ['/hl', '⛔', 'Hold list', 'holdmgr'], ['/po', '🏭', 'Supplier PO', 'po'], ['/arch', '🗄️', 'Archive', 'pendingexec'], ['/dellog', '🗑️', 'Delete log', 'manage'], ['/admin', '⚙️', 'Admin', 'manage']];
 /** v41 phone nav: 4 main tabs per role + "More" sheet for the rest (admin had 14 tabs in one scrolling bar). */
 var NAV_PRIMARY = {
   admin: ['/q', '/all', '/disp', '/dash'],
@@ -294,6 +294,7 @@ function route() {
     if (p === '/sq/new') return vStoreNew(v, null);
     if (p.indexOf('/sq/edit/') === 0) return call('order', { id: Number(p.slice(9)) }).then(function (r) { vStoreNew(v, r.order); }).catch(fail);
     if (p === '/sq') return vStoreQueue(v);
+    if (p === '/po' || p.indexOf('/po/') === 0) return vPO(v, p);
     if (p.indexOf('/edit/') === 0) return call('order', { id: Number(p.slice(6)) }).then(function (r) { if (isStore(r.order)) return go('/sq/edit/' + r.order.id); vNew(v, r.order); }).catch(fail);
     var f = { '/q': vQueue, '/all': vAll, '/cl': vClusters, '/bills': vBills, '/disp': vDisp, '/kal': vKalDelivery, '/van': vVanPlan, '/dash': vDash, '/perf': vPerf, '/ful': vFul, '/dl': vDealers, '/admin': vAdmin, '/pr': vPurchase, '/hl': vHoldList, '/dup': vDups, '/merge': vMerge, '/dellog': vDelLog, '/arch': vArchive }[p] || vQueue; f(v);
   }).catch(fail);
@@ -2413,6 +2414,297 @@ function vPurchase(v) {
       call('purchaseReceived', { brand: b, received_at: t, by: val('pw'), note: val('pn') }).then(function (x) { toast(x.orders_updated + ' orders ki nayi deadline: ' + tm(x.deadline)); vPurchase(v); }).catch(fail);
     };
   }).catch(fail);
+}
+
+// ---------------- v48 Supplier Purchase Orders (perm po = admin, manager, coordinator; pomgr = admin, manager). Pairs with backend Code_v46.gs
+var PO_ST_LBL = { open: 'Open', partial: 'Partially received', completed: 'Completed', closed_short: 'Closed short' };
+var PO_ST_CLS = { open: 'st-allocated', partial: 'st-picked', completed: 'st-delivered', closed_short: 'st-cancelled' };
+var SUP_TPL_HEAD = ['Supplier Code', 'Supplier Name', 'Brands', 'GSTIN', 'Contact Person', 'Phone', 'City', 'Payment Terms', 'Lead Time Days', 'Active (Y/N)'];
+var PO_LINE_HEAD = ['Style / Item Code', 'Description', 'Colour', 'Size', 'Ordered Qty', 'Rate'];
+var PO_DEPLOY_MSG = 'Supplier PO server update (Code_v46) abhi deploy nahi hua. Apps Script mein Code_v46 paste karke Manage deployments > pencil > New version karein.';
+function poFail(e) { if (isUnknownAction(e)) toast(PO_DEPLOY_MSG, 'err'); else fail(e); }
+function qn(n) { n = Number(n) || 0; return (Math.round(n * 100) / 100).toLocaleString('en-IN'); }
+function poPill(s) { return '<span class="pill ' + (PO_ST_CLS[s.status] || '') + '">' + h(PO_ST_LBL[s.status] || s.status) + '</span>' + (s.overdue ? ' <span class="pill sla-late">Overdue ' + s.overdue_days + 'd</span>' : ''); }
+function poBar(p) { var w = Math.max(0, Math.min(100, Number(p) || 0)); return '<div style="height:6px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:4px"><i style="display:block;height:100%;width:' + w + '%;background:' + (w >= 100 ? 'var(--good)' : w > 0 ? 'var(--mid)' : 'var(--line)') + '"></i></div>'; }
+function poQ(patch) { var q = hashQuery(); for (var k in patch) { if (patch[k] === '' || patch[k] == null) delete q[k]; else q[k] = patch[k]; } var s = Object.keys(q).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]); }).join('&'); go('/po' + (s ? '?' + s : '')); }
+function addDaysLocal(ymd, n) { var t = Date.parse(ymd + 'T00:00:00Z'); return isFinite(t) ? new Date(t + n * 86400000).toISOString().slice(0, 10) : ''; }
+function poSupLabel(s) { return (s.supplier_code ? s.supplier_code + ' · ' : '') + s.name + (Number(s.active) === 0 ? ' (inactive)' : ''); }
+/** Split pasted Excel / CSV text into rows of cells (tab first, else comma with quotes). */
+function poPasteRows(text) {
+  return String(text || '').replace(/\r/g, '').split('\n').filter(function (l) { return l.trim(); }).map(function (l) { return /\t/.test(l) ? l.split('\t') : parseCsvRow(l); });
+}
+function parseCsvRow(l) { var out = [], f = '', q = false; for (var i = 0; i < l.length; i++) { var c = l[i]; if (q) { if (c === '"') { if (l[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; } else if (c === '"') q = true; else if (c === ',') { out.push(f); f = ''; } else f += c; } out.push(f); return out; }
+/** Map rows (array of cells, optional header) to PO line objects. Header words decide columns; else fixed order Style, Description, Colour, Size, Qty, Rate. */
+function poLinesFromCells(rows) {
+  if (!rows.length) return [];
+  var GUESS = [['item_code', /style|item|code|sku|article/i], ['description', /desc|name|particular/i], ['colour', /colou?r|shade/i], ['size', /size/i], ['ordered_qty', /qty|quantity|pcs|order/i], ['rate', /rate|price|cost|mrp/i]];
+  var head = rows[0].map(function (x) { return String(x).trim(); }), isHead = head.some(function (x) { return /qty|quantity|style|item|size|colou?r/i.test(x); }) && !head.some(function (x) { return /^\d+(\.\d+)?$/.test(x); });
+  var idx = {}; if (isHead) { var used = {}; GUESS.forEach(function (g) { for (var j = 0; j < head.length; j++) if (!used[j] && g[1].test(head[j])) { idx[g[0]] = j; used[j] = 1; break; } }); } else GUESS.forEach(function (g, j) { idx[g[0]] = j; });
+  return (isHead ? rows.slice(1) : rows).map(function (r) { var o = {}; GUESS.forEach(function (g) { var j = idx[g[0]]; o[g[0]] = j == null ? '' : String(r[j] == null ? '' : r[j]).trim(); }); o.ordered_qty = o.ordered_qty.replace(/[,\s]/g, ''); o.rate = o.rate.replace(/[,₹\s]|Rs\.?/gi, ''); return o; })
+    .filter(function (o) { return o.item_code || o.description || o.ordered_qty; });
+}
+function poObjRowsToCells(objs) { if (!objs.length) return []; var keys = Object.keys(objs[0]); return [keys].concat(objs.map(function (o) { return keys.map(function (k) { return o[k]; }); })); }
+function downloadSupplierTemplateCsv() { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + SUP_TPL_HEAD.join(',') + '\nEXAMPLE01,Example Supplier Pvt Ltd,"JOCKEY, SPEEDO",07ABCDE1234F1Z5,Ramesh,9811111111,Delhi,30 days,7,Y\n'], { type: 'text/csv' })); a.download = 'Supplier_Master_Template.csv'; a.click(); }
+function downloadPoLineTemplateCsv() { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + PO_LINE_HEAD.join(',') + '\nC9-1001,Classic brief,Black,90,120,145\n'], { type: 'text/csv' })); a.download = 'PO_Lines_Template.csv'; a.click(); }
+
+/** Excel export: PO summary + Pending lines + Supplier pending (3 sheets). CSV if SheetJS can't load. */
+function poExport(d, pos, lines, sums) {
+  var A = pos.map(function (s) { return { 'PO No': s.po_no, 'PO Date': s.po_date, Supplier: s.supplier_name, 'Supplier Code': s.supplier_code, Brand: s.brand, 'Expected Date': s.expected_date, Status: PO_ST_LBL[s.status], 'Overdue Days': s.overdue_days || '', Ordered: s.ordered, Received: s.received, Pending: s.pending, Excess: s.excess, 'Closed Short Qty': s.short_closed_qty || '', '% Fulfilled': s.pct, 'Last Receipt': s.last_receipt, 'Close Reason': s.close_reason, 'Created By': s.created_by, Remarks: s.remarks }; });
+  var B = lines.filter(function (l) { return l.pending > 0 || l.excess > 0; }).map(function (l) { return { 'PO No': l.po_no, Supplier: l.supplier_name, Brand: l.brand, 'Style / Item': l.item_code, Description: l.description, Colour: l.colour, Size: l.size, Ordered: l.ordered_qty, Received: l.received, Pending: l.pending, Excess: l.excess, 'Expected Date': l.expected_date, Overdue: l.overdue ? 'Yes' : '' }; });
+  var C = sums.map(function (x) { return { Supplier: x.supplier_name, Code: x.supplier_code, 'Total POs': x.pos, 'Open POs': x.open_pos, Ordered: x.ordered, Received: x.received, Pending: x.pending, Excess: x.excess, '% Fulfilled': x.pct, 'Overdue POs': x.overdue_pos, 'Overdue Pending': x.overdue_pending, 'Oldest Expected': x.oldest_expected }; });
+  if (!A.length) return toast('Kuch data nahi', 'err');
+  loadXlsx().then(function () {
+    var X = window.XLSX, wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, X.utils.json_to_sheet(A), 'PO summary');
+    X.utils.book_append_sheet(wb, X.utils.json_to_sheet(B.length ? B : [{ Note: 'Koi pending line nahi' }]), 'Pending lines');
+    X.utils.book_append_sheet(wb, X.utils.json_to_sheet(C), 'Supplier pending');
+    X.writeFile(wb, 'Supplier-PO-pending-' + today() + '.xlsx'); toast('Excel download: ' + A.length + ' POs');
+  }).catch(function () { csv(A, 'Supplier-PO-summary'); if (B.length) csv(B, 'Supplier-PO-pending-lines'); toast('Excel load nahi hua, CSV download kiya'); });
+}
+
+function vPO(v, p) {
+  if (!can('po')) return go('/q');
+  if (p === '/po/new') return vPOForm(v, null);
+  if (p.indexOf('/po/edit/') === 0) return call('poGet', { id: Number(p.slice(9)) }).then(function (r) { vPOForm(v, r); }).catch(poFail);
+  if (/^\/po\/\d+$/.test(p)) return vPODetail(v, Number(p.slice(4)));
+  var q = hashQuery(), tab = q.t || 'pos';
+  v.innerHTML = '<h2>🏭 Supplier Purchase Orders</h2><div class="card muted center">Load ho raha hai...</div>';
+  loadViewData('po', [{ a: 'poData', d: {} }], function (rs) {
+    var r = rs[0]; if (!r || !r.ok) { v.innerHTML = '<h2>🏭 Supplier Purchase Orders</h2><div class="card">' + (r && /Unknown action/i.test(r.error) ? h(PO_DEPLOY_MSG) : h((r && r.error) || 'Error')) + '</div>'; return; }
+    drawPO(v, r.data, q, tab);
+  });
+}
+function drawPO(v, d, q, tab) {
+  var sups = d.suppliers || [], brands = {}; d.pos.forEach(function (s) { if (s.brand) brands[s.brand] = 1; }); sups.forEach(function (s) { String(s.brands || '').split(',').forEach(function (b) { b = b.trim(); if (b) brands[b] = 1; }); });
+  var fSup = q.sup || '', fBrand = q.brand || '', fSt = q.st || 'live', fOver = q.over === '1', fq = (q.q || '').toUpperCase();
+  function keep(s) {
+    if (fSup && String(s.supplier_id) !== fSup) return false; if (fBrand && s.brand !== fBrand) return false;
+    if (fSt === 'live' && !(s.status === 'open' || s.status === 'partial')) return false; if (fSt !== 'live' && fSt !== 'all' && s.status !== fSt) return false;
+    if (fOver && !s.overdue) return false; return true;
+  }
+  var pos = d.pos.filter(keep), keepIds = {}; pos.forEach(function (s) { keepIds[s.id] = 1; });
+  var lines = d.lines.filter(function (l) { return keepIds[l.po_id]; });
+  if (fq) { var hitPo = {}; lines.forEach(function (l) { if ((l.item_code + ' ' + l.description + ' ' + l.colour).toUpperCase().indexOf(fq) >= 0) hitPo[l.po_id] = 1; }); pos = pos.filter(function (s) { return hitPo[s.id] || (s.po_no + ' ' + s.supplier_name + ' ' + s.remarks).toUpperCase().indexOf(fq) >= 0; }); keepIds = {}; pos.forEach(function (s) { keepIds[s.id] = 1; }); lines = lines.filter(function (l) { return keepIds[l.po_id] && (!fq || (l.item_code + ' ' + l.description + ' ' + l.colour + ' ' + l.po_no + ' ' + l.supplier_name).toUpperCase().indexOf(fq) >= 0); }); }
+  var sums = supSummary(pos), live = d.pos.filter(function (s) { return s.status === 'open' || s.status === 'partial'; });
+  var kp = live.reduce(function (a, s) { return a + s.pending; }, 0), ko = live.filter(function (s) { return s.overdue; }).length;
+  var TABS = [['pos', 'POs'], ['sup', 'Supplier-wise pending'], ['lines', 'Pending lines'], ['master', 'Supplier master']];
+  var filt = tab === 'master' ? '' : '<div class="card"><div class="grid4">' +
+    '<div><label>Supplier</label><select id="po_fs"><option value="">Sab suppliers</option>' + sups.map(function (s) { return '<option value="' + s.id + '"' + (String(s.id) === fSup ? ' selected' : '') + '>' + h(poSupLabel(s)) + '</option>'; }).join('') + '</select></div>' +
+    '<div><label>Brand</label><select id="po_fb"><option value="">Sab brands</option>' + Object.keys(brands).sort().map(function (b) { return '<option' + (b === fBrand ? ' selected' : '') + '>' + h(b) + '</option>'; }).join('') + '</select></div>' +
+    '<div><label>Status</label><select id="po_fst">' + [['live', 'Open + Partial (pending)'], ['open', 'Open'], ['partial', 'Partially received'], ['completed', 'Completed'], ['closed_short', 'Closed short'], ['all', 'Sab']].map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === fSt ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' +
+    '<div><label>Search (PO / style / colour)</label><input id="po_fq" value="' + h(q.q || '') + '" placeholder="PO-2627 / C9-1001"></div></div>' +
+    '<label class="radio small"><input type="checkbox" id="po_fo"' + (fOver ? ' checked' : '') + '> Sirf overdue (expected date nikal gayi)</label>' +
+    '<div class="row" style="margin-top:6px"><button class="sm" id="po_x" style="flex:0 0 auto">⬇ Excel export</button><span class="small muted">' + pos.length + ' PO · pending ' + qn(pos.reduce(function (a, s) { return a + s.pending; }, 0)) + ' pcs</span></div></div>';
+  v.innerHTML = '<div class="row"><h2 style="flex:1 1 auto">🏭 Supplier Purchase Orders</h2><a class="btn primary sm" href="#/po/new" style="flex:0 0 auto">+ Naya PO</a></div>' +
+    '<div class="grid4" style="margin-bottom:10px"><div class="kpi"><b>' + live.length + '</b><span>Open POs</span></div><div class="kpi"><b>' + qn(kp) + '</b><span>Pending pcs</span></div><div class="kpi"><b class="' + (ko ? 'short' : '') + '">' + ko + '</b><span>Overdue POs</span></div><div class="kpi"><b>' + sups.filter(function (s) { return Number(s.active) !== 0; }).length + '</b><span>Active suppliers</span></div></div>' +
+    '<div class="seg" id="po_tabs">' + TABS.map(function (x) { return '<button type="button" class="sm' + (x[0] === tab ? ' on' : '') + '" data-t="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' + filt + '<div id="po_body"></div>';
+  Array.prototype.forEach.call(v.querySelectorAll('#po_tabs button'), function (b) { b.onclick = function () { poQ({ t: b.dataset.t === 'pos' ? '' : b.dataset.t }); }; });
+  if ($('po_fs')) {
+    $('po_fs').onchange = function () { poQ({ sup: val('po_fs') }); }; $('po_fb').onchange = function () { poQ({ brand: val('po_fb') }); }; $('po_fst').onchange = function () { poQ({ st: val('po_fst') === 'live' ? '' : val('po_fst') }); };
+    $('po_fo').onchange = function () { poQ({ over: $('po_fo').checked ? '1' : '' }); }; $('po_fq').onchange = function () { poQ({ q: val('po_fq') }); };
+    $('po_x').onclick = function () { poExport(d, pos, lines, sums); };
+  }
+  var B = $('po_body');
+  if (tab === 'pos') {
+    lazyList(B, pos, function (s) {
+      return '<a class="card" href="#/po/' + s.id + '" style="display:block;text-decoration:none;color:inherit"><div class="row"><b style="flex:1 1 auto">' + h(s.po_no) + ' · ' + h(s.supplier_name) + '</b><span class="pills" style="flex:0 1 auto">' + poPill(s) + '</span></div>' +
+        '<div class="small muted">' + h(dmy(s.po_date)) + (s.brand ? ' · ' + h(s.brand) : '') + (s.expected_date ? ' · Expected ' + h(dmy(s.expected_date)) : '') + ' · ' + s.lines + ' lines' + (s.last_receipt ? ' · Last receipt ' + h(dmy(s.last_receipt)) : '') + '</div>' +
+        '<div class="small">Ordered <b>' + qn(s.ordered) + '</b> · Received <b>' + qn(s.received) + '</b> · Pending <b class="' + (s.pending ? 'short' : '') + '">' + qn(s.pending) + '</b>' + (s.excess ? ' · <span class="short">Excess ' + qn(s.excess) + '</span>' : '') + (s.short_closed_qty ? ' · Short closed ' + qn(s.short_closed_qty) : '') + ' · <b>' + s.pct + '%</b></div>' + poBar(s.pct) + '</a>';
+    }, { empty: '<div class="card center muted">Is filter mein koi PO nahi. <a href="#/po/new">+ Naya PO</a></div>' });
+  } else if (tab === 'sup') {
+    B.innerHTML = '<div class="card"><h3>Supplier-wise pending</h3>' + (sums.length ? table(sums, [['supplier_name', 'Supplier', function (x, r) { return '<a href="javascript:void 0" data-sup="' + r.supplier_id + '">' + h(x) + '</a><div class="small muted">' + h(r.supplier_code || '') + '</div>'; }], ['open_pos', 'Open POs'], ['ordered', 'Ordered', qn], ['received', 'Received', qn], ['pending', 'Pending', function (x) { return '<b class="' + (x ? 'short' : '') + '">' + qn(x) + '</b>'; }], ['pct', '% done', function (x) { return x + '%' + poBar(x); }], ['overdue_pos', 'Overdue', function (x, r) { return x ? '<span class="short">' + x + ' PO / ' + qn(r.overdue_pending) + ' pcs</span>' : '-'; }], ['oldest_expected', 'Oldest expected', dmy]]) : '<p class="muted small">Koi PO nahi.</p>') + '</div>';
+    Array.prototype.forEach.call(B.querySelectorAll('[data-sup]'), function (a) { a.onclick = function () { poQ({ t: '', sup: a.dataset.sup }); }; });
+  } else if (tab === 'lines') {
+    var pl = lines.filter(function (l) { return l.pending > 0 || l.excess > 0; });
+    B.innerHTML = '<div class="card"><h3>Pending lines (' + pl.length + ')</h3>' + (pl.length ? table(pl, [['po_no', 'PO', function (x, r) { return '<a href="#/po/' + r.po_id + '">' + h(x) + '</a>'; }], ['supplier_name', 'Supplier'], ['item_code', 'Style'], ['colour', 'Colour'], ['size', 'Size'], ['ordered_qty', 'Ordered', qn], ['received', 'Recd', qn], ['pending', 'Pending', function (x) { return '<b class="short">' + qn(x) + '</b>'; }], ['excess', 'Excess', function (x) { return x ? '<span class="short">' + qn(x) + '</span>' : ''; }], ['expected_date', 'Expected', function (x, r) { return h(dmy(x)) + (r.overdue ? ' <span class="pill sla-late">late</span>' : ''); }]]) : '<p class="muted small">Koi pending line nahi.</p>') + '</div>';
+  } else vSupplierMaster(B, d);
+}
+function supSummary(pos) {
+  var by = {};
+  pos.forEach(function (s) { var k = s.supplier_id, x = by[k] || (by[k] = { supplier_id: s.supplier_id, supplier_code: s.supplier_code, supplier_name: s.supplier_name, pos: 0, open_pos: 0, ordered: 0, received: 0, pending: 0, excess: 0, overdue_pos: 0, overdue_pending: 0, oldest_expected: '', capped: 0 });
+    x.pos++; x.ordered += s.ordered; x.received += s.received; x.excess += s.excess; x.capped += s.ordered * s.pct / 100;
+    if (s.status === 'open' || s.status === 'partial') { x.open_pos++; x.pending += s.pending; if (s.expected_date && (!x.oldest_expected || s.expected_date < x.oldest_expected)) x.oldest_expected = s.expected_date; }
+    if (s.overdue) { x.overdue_pos++; x.overdue_pending += s.pending; } });
+  return Object.keys(by).map(function (k) { var x = by[k]; x.pct = x.ordered ? Math.round(x.capped / x.ordered * 1000) / 10 : 0; delete x.capped; return x; }).sort(function (a, b) { return b.pending - a.pending; });
+}
+
+// ---- Supplier master (list, add / edit, import with preview)
+function vSupplierMaster(B, d) {
+  var list = d.suppliers || [];
+  B.innerHTML = '<div class="card"><div class="row"><h3 style="flex:1 1 auto">Supplier master (' + list.length + ')</h3><button class="sm primary" id="sm_add" style="flex:0 0 auto">+ Supplier</button></div>' +
+    '<input id="sm_q" placeholder="Search naam / code / brand / city">' + '<div id="sm_list"></div></div>' +
+    '<div class="card" id="sm_imp"><h3>Supplier master import</h3><p class="small">1) Template download karein: <a href="Supplier_Master_Template.xlsx" download>⬇ XLSX template</a> · <a href="javascript:void 0" id="sm_csv">⬇ CSV template</a>. 2) Suppliers bharein (EXAMPLE row skip hoti hai). 3) File upload karein, preview check karein, phir Save.</p>' +
+    '<p class="small muted">Match: pehle Supplier Code, phir Supplier Name. Khali cell = purani value same rahegi. Code khali ho to naya code (SUP0001...) apne aap. Koi supplier delete nahi hota (band karne ke liye Active = N).</p>' +
+    '<label>CSV ya XLSX file</label><input type="file" id="sm_file" accept=".csv,.xlsx,.xls"><div id="sm_prev"></div></div>';
+  function draw() {
+    var qq = val('sm_q').toUpperCase(), f = list.filter(function (s) { return !qq || [s.supplier_code, s.name, s.brands, s.city, s.contact_person].join(' ').toUpperCase().indexOf(qq) >= 0; });
+    $('sm_list').innerHTML = f.length ? table(f, [['supplier_code', 'Code'], ['name', 'Supplier', function (x, r) { return '<b>' + h(x) + '</b>' + (Number(r.active) === 0 ? ' <span class="pill st-cancelled">Inactive</span>' : '') + '<div class="small muted">' + h(r.gstin || '') + '</div>'; }], ['brands', 'Brands'], ['contact_person', 'Contact', function (x, r) { return h(x || '') + (r.phone ? '<div class="small">' + h(r.phone) + '</div>' : ''); }], ['city', 'City'], ['payment_terms', 'Terms'], ['lead_time_days', 'Lead days'], ['id', '', function (x) { return '<button class="sm" data-sme="' + x + '">Edit</button>'; }]]) : '<p class="muted small">' + (list.length ? 'Koi match nahi.' : 'Abhi koi supplier nahi. + Supplier ya import se daalein.') + '</p>';
+    Array.prototype.forEach.call(B.querySelectorAll('[data-sme]'), function (b) { b.onclick = function () { supplierSheet(list.filter(function (s) { return s.id === Number(b.dataset.sme); })[0]); }; });
+  }
+  draw(); $('sm_q').oninput = draw; $('sm_add').onclick = function () { supplierSheet(null); }; $('sm_csv').onclick = downloadSupplierTemplateCsv;
+  $('sm_file').onchange = function () {
+    var file = this.files[0]; if (!file) return;
+    readFile(file).then(function (rows) {
+      rows = rows.filter(function (r) { return Object.keys(r).some(function (k) { return String(r[k]).trim() !== ''; }); });
+      if (!rows.length) throw new Error('File khali hai.');
+      var headers = Object.keys(rows[0]);
+      return call('supplierImportPreview', { rows: rows, headers: headers }).then(function (pv) { supplierPreview(pv, rows, headers, file.name); });
+    }).catch(poFail);
+  };
+}
+var SUP_FIELD_LBL = { supplier_code: 'Code', name: 'Name', brands: 'Brands', gstin: 'GSTIN', contact_person: 'Contact', phone: 'Phone', city: 'City', payment_terms: 'Terms', lead_time_days: 'Lead days', active: 'Active' };
+function supplierPreview(pv, rows, headers, fileName) {
+  var c = pv.counts, el = $('sm_prev'), ACT = { new: ['Naya', 'st-packed'], update: ['Update', 'st-billed'], same: ['Same', ''], error: ['Error', 'st-hold'], skip: ['Skip', 'st-cancelled'] };
+  var mapped = Object.keys(pv.map || {}).map(function (k) { return SUP_FIELD_LBL[k] + ' ← "' + pv.map[k] + '"'; }).join(', ');
+  var show = pv.rows.filter(function (r) { return r.action !== 'skip' || r.warnings.length; });
+  el.innerHTML = '<h3 style="margin-top:12px">Preview: ' + h(fileName) + '</h3><div class="grid4"><div class="kpi"><b style="color:var(--good)">' + c.new + '</b><span>Naye</span></div><div class="kpi"><b style="color:#1b4f8a">' + c.update + '</b><span>Update</span></div><div class="kpi"><b>' + c.same + '</b><span>Same (koi change nahi)</span></div><div class="kpi"><b class="' + (c.error ? 'short' : '') + '">' + c.error + '</b><span>Error (save nahi honge)</span></div></div>' +
+    '<p class="small muted">Columns: ' + h(mapped || '-') + '</p>' +
+    table(show, [['row', 'Row'], ['action', 'Kya hoga', function (x) { return '<span class="pill ' + ACT[x][1] + '" style="white-space:nowrap">' + ACT[x][0] + '</span>'; }], ['code', 'Code'], ['name', 'Supplier'], ['changes', 'Details', function (x, r) {
+      var bits = [];
+      if (r.errors.length) bits.push('<span class="short">' + r.errors.map(h).join('<br>') + '</span>');
+      if (r.action === 'new' && r.rec) bits.push(Object.keys(r.rec).filter(function (k) { return k !== 'supplier_code' && k !== 'name'; }).map(function (k) { return SUP_FIELD_LBL[k] + ': ' + h(k === 'active' ? (Number(r.rec[k]) ? 'Y' : 'N') : r.rec[k]); }).join(' · '));
+      if (r.action === 'same') bits.push('<span class="muted">Koi change nahi</span>');
+      if (r.changes && r.changes.length) bits.push(r.changes.map(function (ch) { var yn = function (x) { return ch.field === 'active' ? (Number(x) ? 'Y' : 'N') : x; }; return SUP_FIELD_LBL[ch.field] + ': <s class="muted">' + h(yn(ch.from) || '-') + '</s> → <b>' + h(yn(ch.to)) + '</b>'; }).join('<br>'));
+      if (r.warnings.length) bits.push('<span class="small" style="color:#8a5a00">⚠ ' + r.warnings.map(h).join('; ') + '</span>');
+      return bits.join('<br>');
+    }]]) +
+    '<button class="primary big" id="sm_save" style="margin-top:10px"' + (c.new + c.update ? '' : ' disabled') + '>Save: ' + c.new + ' naye + ' + c.update + ' update' + (c.error ? ' (' + c.error + ' error rows chhod kar)' : '') + '</button>';
+  $('sm_save').onclick = function () {
+    if (!confirm(c.new + ' naye supplier aur ' + c.update + ' update save karein?' + (c.error ? ' ' + c.error + ' error rows save nahi hongi.' : ''))) return;
+    call('supplierImport', { rows: rows, headers: headers, file_name: fileName }).then(function (r) { toast('Saved: ' + r.counts.new + ' naye, ' + r.counts.update + ' update' + (r.counts.error ? ', ' + r.counts.error + ' error skip' : '')); route(); }).catch(poFail);
+  };
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function supplierSheet(s) {
+  s = s || { active: 1 };
+  var F = [['supplier_code', 'Supplier code (khali = auto)'], ['name', 'Supplier name *'], ['brands', 'Brands (comma se)'], ['gstin', 'GSTIN'], ['contact_person', 'Contact person'], ['phone', 'Phone'], ['city', 'City'], ['payment_terms', 'Payment terms'], ['lead_time_days', 'Lead time (days)']];
+  var d = sheet('<h3>' + (s.id ? 'Supplier edit' : 'Naya supplier') + '</h3><div class="grid2">' + F.map(function (f) { return '<div><label>' + f[1] + '</label><input id="sf_' + f[0] + '" value="' + h(s[f[0]] == null ? '' : s[f[0]]) + '"' + (f[0] === 'lead_time_days' ? ' type="number" min="0"' : '') + '></div>'; }).join('') + '</div>' +
+    '<label class="radio"><input type="checkbox" id="sf_active"' + (Number(s.active) === 0 ? '' : ' checked') + '> Active</label>' + (s.id ? '<p class="small muted">Banaya: ' + h(s.created_by || '-') + ' ' + tm(s.created_at) + (s.updated_at ? ' · Last edit: ' + h(s.updated_by) + ' ' + tm(s.updated_at) : '') + '</p>' : '') +
+    '<button class="primary big" id="sf_save">Save</button>');
+  $('sf_save').onclick = function () {
+    var o = { id: s.id || '' }; F.forEach(function (f) { o[f[0]] = val('sf_' + f[0]); }); o.active = $('sf_active').checked ? 'Y' : 'N';
+    if (!o.name) return toast('Supplier name likhein', 'err');
+    call('supplierSave', o).then(function (r) { d.remove(); toast('Saved: ' + r.supplier.supplier_code + (r.warnings && r.warnings.length ? ' (⚠ ' + r.warnings.join('; ') + ')' : '')); route(); }).catch(poFail);
+  };
+}
+
+// ---- PO create / edit
+function vPOForm(v, ex) {
+  var po = ex ? ex.po : null, rows = ex ? ex.lines.map(function (l) { return { id: l.id, item_code: l.item_code, description: l.description, colour: l.colour, size: l.size, ordered_qty: l.ordered_qty, rate: l.rate, received: l.received }; }) : [{}, {}, {}];
+  v.innerHTML = '<h2>' + (po ? 'PO edit: ' + h(po.po_no) : '+ Naya supplier PO') + '</h2><div class="card muted center">Load ho raha hai...</div>';
+  call('poData', {}).then(function (d) {
+    var sups = d.suppliers.filter(function (s) { return Number(s.active) !== 0 || (po && s.id === po.supplier_id); });
+    if (!sups.length) { v.innerHTML = '<h2>+ Naya supplier PO</h2><div class="card">Pehle supplier master mein supplier daalein. <a href="#/po?t=master">Supplier master</a></div>'; return; }
+    v.innerHTML = '<h2>' + (po ? 'PO edit: ' + h(po.po_no) : '+ Naya supplier PO') + '</h2><div class="card"><div class="grid2">' +
+      '<div><label>Supplier *</label><select id="pf_sup"><option value="">Chunein</option>' + sups.map(function (s) { return '<option value="' + s.id + '"' + (po && s.id === po.supplier_id ? ' selected' : '') + '>' + h(poSupLabel(s)) + '</option>'; }).join('') + '</select></div>' +
+      '<div><label>Brand</label><input id="pf_brand" list="pf_bl" value="' + h(po ? po.brand : '') + '"><datalist id="pf_bl"></datalist></div>' +
+      '<div><label>PO date</label><input id="pf_date" type="date" value="' + h(po ? po.po_date : today()) + '"></div>' +
+      '<div><label>Expected date</label><input id="pf_exp" type="date" value="' + h(po ? po.expected_date : '') + '"></div></div>' +
+      '<label>Remarks</label><input id="pf_rem" value="' + h(po ? po.remarks : '') + '" placeholder="Season / scheme / note">' +
+      (po ? '<p class="small muted">PO no ' + h(po.po_no) + ' (same rahega)</p>' : '<p class="small muted">PO no save karte waqt apne aap banega (PO-' + fyLocal(today()) + '-0001...)</p>') + '</div>' +
+      '<div class="card"><div class="row"><h3 style="flex:1 1 auto">Lines</h3><span class="small muted" id="pf_tot" style="flex:0 0 auto"></span></div><div class="tw"><table id="pf_tbl"></table></div>' +
+      '<div class="row" style="margin-top:8px"><button class="sm" id="pf_add">+ Line</button><button class="sm" id="pf_add10">+10 lines</button><button class="sm" id="pf_paste">📋 Excel se paste</button><label class="btn sm" style="margin:0">⬆ Lines file<input type="file" id="pf_file" accept=".csv,.xlsx,.xls" style="display:none"></label><a class="small" href="javascript:void 0" id="pf_tpl" style="flex:0 0 auto">⬇ Lines template</a></div></div>' +
+      '<button class="primary big" id="pf_save">' + (po ? 'Save changes' : 'PO save karein') + '</button> <a class="btn big" href="' + (po ? '#/po/' + po.id : '#/po') + '" style="margin-top:8px">Cancel</a>';
+    function supOf() { return sups.filter(function (s) { return String(s.id) === val('pf_sup'); })[0]; }
+    function onSup(first) {
+      var s = supOf(), bl = s ? String(s.brands || '').split(',').map(function (x) { return x.trim(); }).filter(String) : [];
+      $('pf_bl').innerHTML = bl.concat(BRANDS).map(function (b) { return '<option value="' + h(b) + '">'; }).join('');
+      if (!first && s) { if (bl.length && !val('pf_brand')) $('pf_brand').value = bl[0]; if (Number(s.lead_time_days) > 0 && !val('pf_exp')) $('pf_exp').value = addDaysLocal(val('pf_date') || today(), Number(s.lead_time_days)); }
+    }
+    $('pf_sup').onchange = function () { onSup(false); }; onSup(true);
+    function sync() { Array.prototype.forEach.call($('pf_tbl').querySelectorAll('[data-r]'), function (inp) { rows[Number(inp.dataset.r)][inp.dataset.k] = inp.value; }); }
+    function draw() {
+      var K = [['item_code', 'Style / item *', 9], ['description', 'Description', 12], ['colour', 'Colour', 6], ['size', 'Size', 4], ['ordered_qty', 'Qty *', 5], ['rate', 'Rate', 5]];
+      $('pf_tbl').innerHTML = '<tr><th>#</th>' + K.map(function (k) { return '<th>' + k[1] + '</th>'; }).join('') + '<th></th></tr>' + rows.map(function (r, i) {
+        return '<tr><td>' + (i + 1) + '</td>' + K.map(function (k) { return '<td><input data-r="' + i + '" data-k="' + k[0] + '" value="' + h(r[k[0]] == null ? '' : r[k[0]]) + '" size="' + k[2] + '"' + (k[0] === 'ordered_qty' || k[0] === 'rate' ? ' inputmode="decimal"' : '') + ' style="min-width:' + (k[2] * 9) + 'px;padding:8px"></td>'; }).join('') +
+          '<td>' + (Number(r.received) ? '<span class="small muted" title="Received">recd ' + qn(r.received) + '</span>' : '<button class="sm" data-del="' + i + '" title="Line hatao">✕</button>') + '</td></tr>';
+      }).join('');
+      Array.prototype.forEach.call($('pf_tbl').querySelectorAll('input'), function (inp) { inp.oninput = function () { rows[Number(inp.dataset.r)][inp.dataset.k] = inp.value; tot(); }; inp.onpaste = function (e) { var t = (e.clipboardData || window.clipboardData).getData('text'); if (/\t|\n/.test(t.trim())) { e.preventDefault(); sync(); addCells(poPasteRows(t)); } }; });
+      Array.prototype.forEach.call($('pf_tbl').querySelectorAll('[data-del]'), function (b) { b.onclick = function () { sync(); rows.splice(Number(b.dataset.del), 1); if (!rows.length) rows.push({}); draw(); }; });
+      tot();
+    }
+    function tot() { var n = 0, q = 0, val2 = 0; rows.forEach(function (r) { var x = Number(String(r.ordered_qty || '').replace(/,/g, '')); if (x > 0) { n++; q += x; if (Number(r.rate) > 0) val2 += x * Number(r.rate); } }); $('pf_tot').textContent = n + ' lines · ' + qn(q) + ' pcs' + (val2 ? ' · ' + inr(val2) : ''); }
+    function blankRow(r) { return !r.id && !String(r.item_code || '').trim() && !String(r.description || '').trim() && !String(r.ordered_qty || '').trim(); }
+    function addCells(cells) {
+      var got = poLinesFromCells(cells); if (!got.length) return toast('Paste mein koi line nahi mili', 'err');
+      rows = rows.filter(function (r) { return !blankRow(r); }).concat(got); draw(); toast(got.length + ' lines add hui');
+    }
+    $('pf_add').onclick = function () { sync(); rows.push({}); draw(); }; $('pf_add10').onclick = function () { sync(); for (var i = 0; i < 10; i++) rows.push({}); draw(); };
+    $('pf_tpl').onclick = downloadPoLineTemplateCsv;
+    $('pf_paste').onclick = function () {
+      var dd = sheet('<h3>Excel se lines paste</h3><p class="small">Excel mein columns: <b>' + PO_LINE_HEAD.join(', ') + '</b>. Header row ho to columns naam se match honge. Copy karke yahan paste karein.</p><textarea id="pp_t" rows="8" style="width:100%" placeholder="C9-1001\tClassic brief\tBlack\t90\t120\t145"></textarea><button class="primary big" id="pp_ok" style="margin-top:8px">Lines add karein</button>');
+      $('pp_ok').onclick = function () { sync(); var cells = poPasteRows(val('pp_t')); dd.remove(); addCells(cells); };
+    };
+    $('pf_file').onchange = function () { var f = this.files[0]; if (!f) return; readFile(f).then(function (objs) { sync(); addCells(poObjRowsToCells(objs)); }).catch(poFail); this.value = ''; };
+    draw();
+    $('pf_save').onclick = function () {
+      sync(); var sid = val('pf_sup'); if (!sid) return toast('Supplier chunein', 'err');
+      var ls = rows.filter(function (r) { return !blankRow(r); });
+      if (!ls.length) return toast('Kam se kam 1 line daalein', 'err');
+      var payload = { id: po ? po.id : '', supplier_id: Number(sid), brand: val('pf_brand'), po_date: val('pf_date'), expected_date: val('pf_exp'), remarks: val('pf_rem'), lines: ls };
+      call('poSave', payload).then(function (r) { toast((po ? 'Saved ' : 'PO ban gaya: ') + r.po_no); go('/po/' + r.id); }).catch(poFail);
+    };
+  }).catch(poFail);
+}
+function fyLocal(ymd) { var y = Number(ymd.slice(0, 4)), m = Number(ymd.slice(5, 7)), s = m >= 4 ? y : y - 1; return String(s).slice(2) + String(s + 1).slice(2); }
+
+// ---- PO detail: lines, receive (GRN), receipts, log, close short / reopen
+function vPODetail(v, id) {
+  call('poGet', { id: id }).then(function (r) {
+    var s = r.po, live = s.status === 'open' || s.status === 'partial', mgr = can('pomgr'), corr = false;
+    v.innerHTML = '<div class="row"><a href="#/po" class="btn sm" style="flex:0 0 auto">← POs</a><h2 style="flex:1 1 auto">' + h(s.po_no) + '</h2></div>' +
+      '<div class="card"><div class="row"><b style="flex:1 1 auto">' + h(s.supplier_name) + ' <span class="small muted">' + h(s.supplier_code || '') + '</span></b><span class="pills" style="flex:0 1 auto">' + poPill(s) + '</span></div>' +
+      '<div class="small muted">PO date ' + h(dmy(s.po_date)) + (s.brand ? ' · Brand <b>' + h(s.brand) + '</b>' : '') + (s.expected_date ? ' · Expected ' + h(dmy(s.expected_date)) : '') + (r.supplier && r.supplier.payment_terms ? ' · Terms ' + h(r.supplier.payment_terms) : '') + (r.supplier && r.supplier.phone ? ' · 📞 ' + h(r.supplier.phone) : '') + '</div>' +
+      (s.remarks ? '<div class="small">' + h(s.remarks) + '</div>' : '') +
+      '<div class="grid4" style="margin-top:8px"><div class="kpi"><b>' + qn(s.ordered) + '</b><span>Ordered</span></div><div class="kpi"><b>' + qn(s.received) + '</b><span>Received</span></div><div class="kpi"><b class="' + (s.pending ? 'short' : '') + '">' + qn(s.pending) + '</b><span>Pending</span></div><div class="kpi"><b>' + s.pct + '%</b><span>Fulfilled' + (s.excess ? ' · excess ' + qn(s.excess) : '') + '</span></div></div>' + poBar(s.pct) +
+      (s.status === 'closed_short' ? '<p class="small"><b>Closed short</b> ' + qn(s.short_closed_qty) + ' pcs · ' + h(s.close_reason) + ' · ' + h(s.closed_by) + ' ' + tm(s.closed_at) + '</p>' : '') +
+      (s.brand ? '<p class="small muted">' + h(s.brand) + ': ' + r.brand_orders.pending_orders + ' dealer orders bill se pehle (' + qn(r.brand_orders.pending_pcs) + ' pcs), ' + r.brand_orders.waiting_orders + ' "waiting for stock" par.</p>' : '') +
+      '<div class="row" style="margin-top:6px">' + (live || s.status === 'completed' ? '<a class="btn sm" href="#/po/edit/' + s.id + '">✏️ Edit</a>' : '') + (mgr && live ? '<button class="sm danger" id="pd_close">Close short</button>' : '') + (mgr && s.status === 'closed_short' ? '<button class="sm" id="pd_reopen">Reopen</button>' : '') + (mgr && s.status !== 'closed_short' ? '<button class="sm" id="pd_corr">Correction (minus)</button>' : '') + '</div></div>' +
+      (s.status !== 'closed_short' ? '<div class="card" id="pd_rcv"><h3 id="pd_rh">Maal aaya: receipt / GRN entry</h3><div class="grid2"><div><label>Receipt date</label><input id="pd_date" type="date" value="' + today() + '" max="' + today() + '"></div><div><label>Supplier invoice no</label><input id="pd_inv"></div><div><label>GRN no</label><input id="pd_grn"></div><div><label>Note</label><input id="pd_note" placeholder="Optional (correction mein reason zaroori)"></div></div>' +
+        (can('view') && s.brand ? '<label class="radio small"><input type="checkbox" id="pd_mp"> "Purchase aaya" bhi mark karein: ' + h(s.brand) + ' ke pending orders ki nayi bill deadline = aane ka time + ' + h(((S.m && S.m.sla) || {}).purchase_grace_hours || 24) + ' ghante</label><div id="pd_mpt" class="hidden"><label>Kab aaya (date-time)</label><input id="pd_at" type="datetime-local" value="' + istNowLocal() + '"></div>' : '') +
+        '<div class="row" style="margin-top:6px"><button class="sm" id="pd_fill">Sab pending bhar do</button><button class="sm" id="pd_clr">Clear</button></div></div>' : '') +
+      '<div class="card"><h3>Lines</h3><div class="tw"><table id="pd_lines"></table></div><div id="pd_go"></div></div>' +
+      '<div class="card"><h3>Receipts (' + r.receipts.length + ')</h3>' + (r.receipts.length ? table(r.receipts, [['receipt_date', 'Date', dmy], ['label', 'Line'], ['qty', 'Qty', function (x, rr) { return '<b class="' + (Number(x) < 0 ? 'short' : '') + '">' + qn(x) + '</b>' + (Number(rr.excess_qty) ? ' <span class="pill st-hold">excess ' + qn(rr.excess_qty) + '</span>' : ''); }], ['invoice_no', 'Invoice'], ['grn_no', 'GRN'], ['note', 'Note', function (x, rr) { return h(x) + (rr.purchase_received_id ? ' <span class="pill sla-wait">Purchase aaya</span>' : ''); }], ['by_name', 'Kisne', function (x, rr) { return h(x) + '<div class="small muted">' + tm(rr.created_at) + '</div>'; }]]) : '<p class="muted small">Abhi koi receipt nahi.</p>') + '</div>' +
+      '<div class="card"><details><summary class="small"><b>History / log (' + r.log.length + ')</b></summary><ul class="tl">' + r.log.map(function (g) { return '<li class="done"><b>' + h(g.action.replace(/_/g, ' ')) + '</b> · ' + h(g.by_name) + ' (' + h(g.role) + ') · ' + tm(g.at) + '<div class="small">' + h(g.note) + '</div></li>'; }).join('') + '</ul></details></div>';
+    function drawLines() {
+      var canRcv = s.status !== 'closed_short';
+      $('pd_lines').innerHTML = '<tr><th>Style / colour / size</th><th>Ordered</th><th>Recd</th><th>Pending</th>' + (canRcv ? '<th>' + (corr ? 'Minus qty' : 'Ab aaya') + '</th>' : '') + '</tr>' + r.lines.map(function (l) {
+        return '<tr><td><b>' + h(l.item_code) + '</b>' + [l.colour, l.size].filter(String).map(function (x) { return ' · ' + h(x); }).join('') + (l.description ? '<div class="small muted">' + h(l.description) + '</div>' : '') + '</td><td>' + qn(l.ordered_qty) + '</td><td>' + qn(l.received) + (l.excess ? ' <span class="pill st-hold">+' + qn(l.excess) + '</span>' : '') + '</td><td>' + (s.status === 'closed_short' ? '<span class="muted">0</span>' : '<b class="' + (l.pending ? 'short' : '') + '">' + qn(l.pending) + '</b>') + '</td>' +
+          (canRcv ? '<td><input data-rl="' + l.id + '" inputmode="decimal" style="width:80px;padding:8px" placeholder="' + (corr ? '-' : (l.pending ? qn(l.pending) : '0')) + '"></td>' : '') + '</tr>';
+      }).join('');
+      if (canRcv) $('pd_go').innerHTML = '<p class="small muted" id="pd_sum"></p><button class="' + (corr ? 'warn' : 'good') + ' big" id="pd_save">' + (corr ? 'Correction save karein' : 'Receipt save karein') + '</button>';
+      Array.prototype.forEach.call(v.querySelectorAll('[data-rl]'), function (i) { i.oninput = sumR; });
+      if ($('pd_save')) $('pd_save').onclick = save;
+      sumR();
+    }
+    function inputs() { return Array.prototype.map.call(v.querySelectorAll('[data-rl]'), function (i) { var q = i.value.trim(); if (corr && q && Number(q) > 0) q = String(-Number(q)); return { line_id: Number(i.dataset.rl), qty: q }; }).filter(function (x) { return x.qty !== '' && Number(x.qty) !== 0; }); }
+    function sumR() { var el = $('pd_sum'); if (!el) return; var ls = inputs(), t = ls.reduce(function (a, x) { return a + (Number(x.qty) || 0); }, 0), over = 0; ls.forEach(function (x) { var l = r.lines.filter(function (y) { return y.id === x.line_id; })[0]; if (l && Number(x.qty) > l.pending) over += Number(x.qty) - l.pending; }); el.innerHTML = ls.length ? ls.length + ' lines · ' + qn(t) + ' pcs' + (over > 0 && !corr ? ' · <span class="short">⚠ ' + qn(over) + ' pcs pending se zyada (excess)</span>' : '') : 'Jis line ka maal aaya uski qty daalein.'; }
+    function save(allow) {
+      var ls = inputs(); if (!ls.length) return toast('Kisi line mein qty daalein', 'err');
+      var mp = $('pd_mp') && $('pd_mp').checked && !corr;
+      var payload = { po_id: s.id, receipt_date: val('pd_date'), invoice_no: val('pd_inv'), grn_no: val('pd_grn'), note: val('pd_note'), lines: ls, correction: corr ? 1 : 0, mark_purchase: mp ? 1 : 0, received_at: mp ? val('pd_at') : '', allow_excess: allow === true ? 1 : 0 };
+      if (!corr && !payload.invoice_no && !payload.grn_no) return toast('Supplier invoice no ya GRN no daalein', 'err');
+      if (corr && payload.note.length < 3) return toast('Correction ka reason Note mein likhein', 'err');
+      call('poReceive', payload).then(function (x) {
+        if (x.need_confirm) {
+          var msg = 'Pending se zyada maal (excess):\n' + x.excess.map(function (e) { return e.label + ': pending ' + qn(e.pending) + ', aaya ' + qn(e.qty) + ' (+' + qn(e.over) + ')'; }).join('\n') + '\n\nPhir bhi save karein?';
+          if (confirm(msg)) save(true); return;
+        }
+        toast('Saved ' + qn(x.total) + ' pcs · PO ' + PO_ST_LBL[x.po.status] + (x.excess && x.excess.length ? ' · excess warning' : '') + (x.purchase ? ' · ' + x.purchase.orders_updated + ' orders ki nayi deadline' : ''));
+        vPODetail(v, s.id);
+      }).catch(poFail);
+    }
+    drawLines();
+    if ($('pd_fill')) $('pd_fill').onclick = function () { if (corr) return; Array.prototype.forEach.call(v.querySelectorAll('[data-rl]'), function (i) { var l = r.lines.filter(function (y) { return y.id === Number(i.dataset.rl); })[0]; i.value = l && l.pending ? l.pending : ''; }); sumR(); };
+    if ($('pd_clr')) $('pd_clr').onclick = function () { Array.prototype.forEach.call(v.querySelectorAll('[data-rl]'), function (i) { i.value = ''; }); sumR(); };
+    if ($('pd_mp')) $('pd_mp').onchange = function () { $('pd_mpt').classList.toggle('hidden', !$('pd_mp').checked); };
+    if ($('pd_corr')) $('pd_corr').onclick = function () { corr = !corr; $('pd_corr').classList.toggle('warn', corr); $('pd_rh').textContent = corr ? 'Correction: galat receipt ki qty minus karein (reason zaroori)' : 'Maal aaya: receipt / GRN entry'; drawLines(); };
+    if ($('pd_close')) $('pd_close').onclick = function () {
+      var dd = sheet('<h3>Close short: ' + h(s.po_no) + '</h3><p class="small">Pending <b>' + qn(s.pending) + ' pcs</b> ab nahi aayenge. PO "Closed short" ho jayega (baad mein Reopen ho sakta hai).</p><label>Reason *</label><input id="pc_r" placeholder="Supplier ne style band kar di / season khatam"><button class="danger big" id="pc_ok" style="margin-top:8px">Close short karein</button>');
+      $('pc_ok').onclick = function () { var why = val('pc_r'); if (why.length < 3) return toast('Reason likhein', 'err'); call('poClose', { id: s.id, reason: why }).then(function () { dd.remove(); toast('PO closed short'); vPODetail(v, s.id); }).catch(poFail); };
+    };
+    if ($('pd_reopen')) $('pd_reopen').onclick = function () { var why = prompt('Reopen ka reason?'); if (!why) return; call('poReopen', { id: s.id, reason: why }).then(function () { toast('PO reopen'); vPODetail(v, s.id); }).catch(poFail); };
+  }).catch(poFail);
 }
 
 // ---------------- admin
