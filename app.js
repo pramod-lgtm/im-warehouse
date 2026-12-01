@@ -1365,10 +1365,12 @@ function openBulkForward(orders, after) {
   var doneActs = acts.filter(function (a) { return a !== 'allocate'; });
   if (doneActs.length) html += '<div class="card" style="margin:6px 0">' + whoSel('bf_done', STEP_ROLE[doneActs[0]][0], '', 'Kisne kiya (sab ke liye)') + '<p class="small muted">Khali (-) = har order par jo assign hai (koi nahi to aapka naam).</p></div>';
   if (groups.pick) html += '<p class="small short">Picking: poori order qty picked maani jayegi. Kisi order mein maal short hai to use hata kar order page se pick karein.</p>';
-  if (groups.bill) html += '<div class="card" style="margin:6px 0"><b>Billing (' + groups.bill.length + ')</b><p class="small muted">Har order ka invoice no. ERP se aaya invoice pehle se ho to khali chhod sakte hain. Bina invoice wale skip honge.</p>' + groups.bill.map(function (o) { return '<div class="row" style="gap:6px;align-items:center;margin-top:4px"><span style="flex:1;min-width:120px">' + tag(o) + '</span><input class="bf_inv" data-id="' + o.id + '" placeholder="' + (o.invoice_no ? 'Inv ' + h(o.invoice_no) + ' (khali = yahi)' : 'Invoice no') + '" style="flex:1;min-width:110px"><input class="bf_bq" data-id="' + o.id + '" type="number" min="0" placeholder="Billed pcs" style="width:90px"></div>'; }).join('') + '</div>';
+  if (groups.bill) html += '<div class="card" style="margin:6px 0"><b>Billing (' + groups.bill.length + ')</b><p class="small muted">Har order ka invoice no. ERP se aaya invoice pehle se ho to khali chhod sakte hain. Bina invoice wale skip honge.' + (hasMultiInv() ? ' Ek order ke kai invoice hon to us order mein "+ Invoice add".' : '') + '</p>' + groups.bill.map(function (o) { return hasMultiInv() ? '<div style="border-top:1px solid var(--line);margin-top:6px;padding-top:4px"><div>' + tag(o) + (o.picked_qty !== '' && o.picked_qty != null ? ' <span class="small muted">picked ' + pcs(o.picked_qty) + '</span>' : '') + '</div>' + invEditorHtml('bfi_' + o.id, [], o.picked_qty, o.invoice_no ? 'Inv ' + o.invoice_no + ' (khali = yahi)' : 'Invoice no') + '</div>'
+    : '<div class="row" style="gap:6px;align-items:center;margin-top:4px"><span style="flex:1;min-width:120px">' + tag(o) + '</span><input class="bf_inv" data-id="' + o.id + '" placeholder="' + (o.invoice_no ? 'Inv ' + h(o.invoice_no) + ' (khali = yahi)' : 'Invoice no') + '" style="flex:1;min-width:110px"><input class="bf_bq" data-id="' + o.id + '" type="number" min="0" placeholder="Billed pcs" style="width:90px"></div>'; }).join('') + '</div>';
   if (groups.pack) html += '<div class="card" style="margin:6px 0"><b>Packing (' + groups.pack.length + ')</b><div class="row" style="gap:6px;align-items:center;margin-top:4px"><span style="flex:1;min-width:120px">Sab mein same</span><input id="bf_ball" type="number" min="0" placeholder="Baby box" style="width:90px"><input id="bf_call" type="number" min="0" placeholder="Carton" style="width:90px"><button type="button" class="sm" id="bf_fill">Bharo</button></div>' + groups.pack.map(function (o) { var t = parseBoxTypes(o); return '<div class="row" style="gap:6px;align-items:center;margin-top:4px"><span style="flex:1;min-width:120px">' + tag(o) + '</span><input class="bf_bb" data-id="' + o.id + '" type="number" min="0" placeholder="Baby box" value="' + (t.baby_box || '') + '" style="width:90px"><input class="bf_cb" data-id="' + o.id + '" type="number" min="0" placeholder="Carton" value="' + (t.carton || '') + '" style="width:90px"></div>'; }).join('') + '<p class="small muted">Box khali = woh order skip.</p></div>';
   html += '<button class="good big" id="bf_go" style="margin-top:10px"' + (go ? '' : ' disabled') + '>✔ ' + go + ' orders forward karein</button>';
   var d = sheet(html);
+  Array.prototype.forEach.call(d.querySelectorAll('.invbox'), bindInvEditor); /* v50 */
   if ($('bf_fill')) $('bf_fill').onclick = function () { var b = val('bf_ball'), c = val('bf_call'); Array.prototype.forEach.call(d.querySelectorAll('.bf_bb'), function (x) { x.value = b; }); Array.prototype.forEach.call(d.querySelectorAll('.bf_cb'), function (x) { x.value = c; }); };
   $('bf_go').onclick = function () {
     var b = this, ids = [], stages = {}, per = {};
@@ -1382,6 +1384,8 @@ function openBulkForward(orders, after) {
     if (doneActs.length) { var dn = whoVal('bf_done'); if (dn) p.done_by = dn; }
     Array.prototype.forEach.call(d.querySelectorAll('.bf_inv'), function (x) { if (x.value.trim()) (per[x.dataset.id] = per[x.dataset.id] || {}).invoice_no = x.value.trim(); });
     Array.prototype.forEach.call(d.querySelectorAll('.bf_bq'), function (x) { if (x.value !== '') (per[x.dataset.id] = per[x.dataset.id] || {}).billed_qty = x.value; });
+    var invErr = ''; Array.prototype.forEach.call(d.querySelectorAll('.invbox'), function (bx) { var rs = invRead(bx), oid = bx.id.replace(/^bfi_/, ''); if (!rs.length) return; var e = invCheck(rs); if (e && !invErr) invErr = e + ' (order #' + oid + ')'; (per[oid] = per[oid] || {}).invoices = rs; });
+    if (invErr) return toast(invErr, 'err'); /* v50 */
     Array.prototype.forEach.call(d.querySelectorAll('.bf_bb'), function (x) { if (x.value !== '') (per[x.dataset.id] = per[x.dataset.id] || {}).baby_boxes = x.value; });
     Array.prototype.forEach.call(d.querySelectorAll('.bf_cb'), function (x) { if (x.value !== '') (per[x.dataset.id] = per[x.dataset.id] || {}).carton_boxes = x.value; });
     if (!confirm(go + ' orders aage bhejein?\n' + acts.map(function (a) { return groups[a].length + ' → ' + FWD_TO[a]; }).join('\n') + (held.length ? '\n' + held.length + ' HOLD wale skip honge.' : ''))) return;
@@ -1471,7 +1475,7 @@ function vOrder(v, id) {
       if (s[0] === 'allocate' && done) extra = ' → Pick: <b>' + h(o.picker_name || '-') + '</b>, Check: <b>' + h(o.checker_name || '-') + '</b>, Bill: <b>' + h(o.biller_name || '-') + '</b>, Pack: <b>' + h(o.packer_name || '-') + '</b>';
       var nm = { punch: o.punch_name, pick: o.picker_name, check: o.checker_name, bill: o.biller_name, pack: o.packer_name, dispatch: o.dispatch_name }[s[0]];
       if (s[0] === 'pick' && done) extra = ' • picked ' + h(o.picked_qty) + (Number(o.short_qty) ? ' <span class="short">short ' + o.short_qty + '</span>' : '');
-      if (s[0] === 'bill' && o.invoice_no) extra = ' • Inv ' + h(o.invoice_no) + ' • ' + pcs(o.billed_qty) + (o.bill_source ? ' (' + h(o.bill_source) + ')' : '');
+      if (s[0] === 'bill' && o.invoice_no) extra = ' • ' + invSummary(o) + ' • ' + pcs(o.billed_qty) + (invListOf(o).length > 1 && Number(o.billed_value) ? ' • ' + inr(o.billed_value) : '') + (o.bill_source ? ' (' + h(o.bill_source) + ')' : '');
       if (s[0] === 'pack' && done) extra = formatBoxes(o) ? ' • ' + h(formatBoxes(o)) : '';
       if (s[0] === 'dispatch' && o.delivery_mode) extra = ' • ' + h(o.delivery_mode) + ' ' + h(o.vehicle) + ' • ' + h(o.payment_mode) + ' • ' + h(dmy(o.dispatch_date));
       if (s[0] === 'deliver' && done) extra = o.delivery_mode ? ' • ' + h(o.delivery_mode) + ' ' + h(o.vehicle || '') : '';
@@ -1493,7 +1497,7 @@ function vOrder(v, id) {
     if (mine) {
       if (nx === 'allocate') act = '<div class="grid2"><div>' + whoSel('w_picker', 'picker', o.picker_name, 'Pick kaun karega') + '</div><div>' + whoSel('w_checker', 'checker', o.checker_name, 'Check kaun karega') + '</div><div>' + whoSel('w_biller', 'biller', o.biller_name, 'Bill kaun karega') + '</div><div>' + whoSel('w_packer', 'packer', o.packer_name, 'Pack kaun karega') + '</div></div>';
       else act = whoSel('w_done', STEP_ROLE[nx][0], o[STEP_ROLE[nx][1]] || (role() === STEP_ROLE[nx][0] ? S.user.name : ''), 'Kisne kiya (naam)');
-      if (nx === 'bill') act += '<div class="grid2"><div><label>Invoice no' + (cyc ? ' (is leftover cycle ka)' : '') + '</label><input id="inv"></div><div><label>Billed qty (pcs)</label><input id="bq" type="number" value="' + h(cyc ? (cyc.qty || cyc.planned_qty) : o.picked_qty) + '"></div></div>' + (cyc && o.invoice_no ? '<p class="small muted">Pehla invoice ' + h(o.invoice_no) + ' nahi badlega. Yeh naya bill is cycle par lagega.</p>' : '') + (isStore(o) ? photoInputs({ pending: o.photo_pending_id }, [['pending', 'Pending page']]) : '');
+      if (nx === 'bill') act += (hasMultiInv() ? '<label>Invoice(s)' + (cyc ? ' (is leftover cycle ke)' : '') + ' <span class="small muted">ek order ke kai invoice hon to "+ Invoice add" dabayein</span></label>' + invEditorHtml('ob_inv', cyc ? [{ qty: cyc.qty || cyc.planned_qty }] : (o.invoice_no ? invListOf(o) : [{ qty: o.picked_qty }]), cyc ? (cyc.qty || cyc.planned_qty) : o.picked_qty) : '<div class="grid2"><div><label>Invoice no' + (cyc ? ' (is leftover cycle ka)' : '') + '</label><input id="inv"></div><div><label>Billed qty (pcs)</label><input id="bq" type="number" value="' + h(cyc ? (cyc.qty || cyc.planned_qty) : o.picked_qty) + '"></div></div>') + (cyc && o.invoice_no ? '<p class="small muted">Pehla invoice ' + h(o.invoice_no) + ' nahi badlega. Yeh naya bill is cycle par lagega.</p>' : '') + (isStore(o) ? photoInputs({ pending: o.photo_pending_id }, [['pending', 'Pending page']]) : '');
       if (nx === 'pack') act += packBoxFormHtml();
       act += '<button class="good big" id="stepb" style="margin-top:10px">✔ ' + STEPS.filter(function (s) { return s[0] === nx; })[0][3] + ' confirm</button>';
     }
@@ -1515,6 +1519,7 @@ function vOrder(v, id) {
     var billPhotos = {};
     if (mine && nx === 'pack') bindPackBoxInputs();
     if (mine && nx === 'bill' && isStore(o)) bindPhotoInputs(billPhotos);
+    if (mine && nx === 'bill') bindInvEditor($('ob_inv')); /* v50 */
     var b = $('stepb'); if (b) b.onclick = function () {
       var d = { id: o.id, action: nx };
       if (nx === 'allocate') {
@@ -1522,7 +1527,14 @@ function vOrder(v, id) {
         d.checker_name = whoVal('w_checker'); d.biller_name = whoVal('w_biller'); d.packer_name = whoVal('w_packer');
       } else { d.done_by = whoVal('w_done'); if (!d.done_by) return toast('Naam chunein (kisne kiya)', 'err'); }
       if (nx === 'pick') { d.picked = {}; Array.prototype.forEach.call(document.querySelectorAll('.pq'), function (i) { d.picked[i.dataset.id] = i.value; }); }
-      if (nx === 'bill') { d.invoice_no = val('inv'); d.billed_qty = val('bq'); }
+      if (nx === 'bill') {
+        if ($('ob_inv')) { /* v50: several invoices */
+          var ir = invRead($('ob_inv')), ie = invCheck(ir); if (ie) return toast(ie, 'err');
+          var it = invTotals(ir), tg = $('ob_inv').dataset.target === '' ? null : Number($('ob_inv').dataset.target);
+          if (it.anyQ && tg != null && isFinite(tg) && it.q !== tg && !confirm('Invoices ka total ' + it.q + ' pcs hai, picked ' + tg + ' pcs. Phir bhi bill karein?')) return;
+          d.invoices = ir; d.invoice_no = ir.map(function (r) { return r.invoice_no; }).join(', '); if (it.anyQ) d.billed_qty = it.q;
+        } else { d.invoice_no = val('inv'); d.billed_qty = val('bq'); }
+      }
       if (nx === 'pack') {
         var bx = packBoxPayload();
         if (bx.error) return toast(bx.error, 'err');
@@ -1691,14 +1703,80 @@ function mapBillRows(rows, map) {
 }
 function loadUm() {
   Promise.all([call('unmatchedBills'), call('orders', { all: 1 })]).then(function (r) {
-    var um = r[0], open = r[1].filter(function (o) { return !o.invoice_no && o.stage !== 'dispatched'; });
+    var um = r[0], open = r[1].filter(function (o) { return hasMultiInv() ? o.stage !== 'cancelled' : !o.invoice_no && o.stage !== 'dispatched'; }); /* v50: billed orders can take another invoice */
     var host = $('um'); if (!host) return; // user left Billing before this slow load finished
     host.innerHTML = um.length ? um.map(function (b) {
-      return '<div class="card"><b>' + h(b.invoice_no) + '</b> • ' + h(dmy(b.bill_date)) + ' • ' + h(b.dealer) + ' • ' + pcs(b.qty) + '<div class="row" style="margin-top:6px"><select class="lk" data-id="' + b.id + '"><option value="">Order chunein</option>' + open.map(function (o) { return '<option value="' + o.id + '">' + h(o.track_no || '#' + o.id) + ' ' + h(o.dealer_name) + ' (' + h(dmy(o.order_date)) + ')</option>'; }).join('') + '</select><button class="sm primary" data-link="' + b.id + '">Link</button><button class="sm" data-ign="' + b.id + '">Ignore</button></div></div>';
+      return '<div class="card"><b>' + h(b.invoice_no) + '</b> • ' + h(dmy(b.bill_date)) + ' • ' + h(b.dealer) + ' • ' + pcs(b.qty) + '<div class="row" style="margin-top:6px"><select class="lk" data-id="' + b.id + '"><option value="">Order chunein</option>' + open.map(function (o) { return '<option value="' + o.id + '">' + h(o.track_no || '#' + o.id) + ' ' + h(o.dealer_name) + ' (' + h(dmy(o.order_date)) + ')' + (o.invoice_no ? ' • Inv ' + h(o.invoice_no) + ' + naya invoice' : '') + '</option>'; }).join('') + '</select><button class="sm primary" data-link="' + b.id + '">Link</button><button class="sm" data-ign="' + b.id + '">Ignore</button></div></div>';
     }).join('') : '<p class="muted">Sab bills match ho gaye.</p>';
     Array.prototype.forEach.call(document.querySelectorAll('[data-link]'), function (bt) { bt.onclick = function () { var s = document.querySelector('.lk[data-id="' + bt.dataset.link + '"]'); if (!s.value) return toast('Order chunein', 'err'); call('linkBill', { bill_id: Number(bt.dataset.link), order_id: Number(s.value) }).then(function () { toast('Linked'); loadUm(); }).catch(fail); }; });
     Array.prototype.forEach.call(document.querySelectorAll('[data-ign]'), function (bt) { bt.onclick = function () { call('ignoreBill', { bill_id: Number(bt.dataset.ign) }).then(loadUm).catch(fail); }; });
   }).catch(fail);
+}
+
+/* v50: several invoices per order in the Bill step (order page + bulk forward). Needs backend multi_invoice (Code_v48); older backend = one invoice box as before. */
+function hasMultiInv() { return !!(S.m && S.m.features && S.m.features.multi_invoice); }
+/** Invoices of an order: server list (v48) else invoice_no split on comma. */
+function invListOf(o) {
+  if (o && o.invoices && o.invoices.length) return o.invoices;
+  var nos = String((o && o.invoice_no) || '').split(/\s*[,;]\s*/).filter(function (x) { return !!x; });
+  return nos.map(function (n) { return { invoice_no: n, qty: nos.length === 1 ? o.billed_qty : '', value: nos.length === 1 ? o.billed_value : '' }; });
+}
+/** "S-201 (15 pcs, Rs 3,000), S-202 (...)" for 2+ invoices, else the old "Inv X". */
+function invSummary(o) {
+  var l = invListOf(o); if (l.length < 2) return 'Inv ' + h(o.invoice_no);
+  return '<b>' + l.length + ' invoices</b>: ' + l.map(function (r) { var bits = []; if (r.qty !== '' && r.qty != null) bits.push(pcs(r.qty)); if (r.value !== '' && r.value != null && Number(r.value)) bits.push(inr(r.value)); return h(r.invoice_no) + (bits.length ? ' (' + bits.join(', ') + ')' : ''); }).join(', ');
+}
+var INV_GRID = 'display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,.8fr) minmax(0,1fr) 40px;gap:6px;align-items:center';
+function invRowHtml(r, ph) {
+  r = r || {};
+  return '<div class="invr" style="' + INV_GRID + ';margin-top:4px"><input class="inv_no" placeholder="' + h(ph || 'Invoice no') + '" value="' + h(r.invoice_no || '') + '">' +
+    '<input class="inv_q" type="number" min="0" inputmode="numeric" placeholder="Pcs" value="' + h(r.qty == null ? '' : r.qty) + '">' +
+    '<input class="inv_v" inputmode="decimal" placeholder="Rs" value="' + h(r.value == null || r.value === '' || (!Number(r.value) && !r.invoice_no) ? '' : r.value) + '">' +
+    '<button type="button" class="sm" data-invrm title="Row hatayein" style="padding:6px 0;color:#c0392b">✖</button></div>';
+}
+/** Invoice rows editor. target = picked pcs (warn when the invoice total differs). ph = placeholder of the first invoice box. */
+function invEditorHtml(id, rows, target, ph) {
+  rows = rows && rows.length ? rows : [{}];
+  return '<div class="invbox" id="' + id + '" data-target="' + h(target == null ? '' : target) + '" data-ph="' + h(ph || '') + '">' +
+    '<div class="small muted" style="' + INV_GRID + '"><span>Invoice no *</span><span>Qty (pcs)</span><span>Value (Rs)</span><span></span></div>' +
+    '<div class="invrows">' + rows.map(function (r, i) { return invRowHtml(r, i ? '' : ph); }).join('') + '</div>' +
+    '<button type="button" class="sm" data-invadd style="margin-top:6px">+ Invoice add</button><div class="small invtot" style="margin-top:4px"></div></div>';
+}
+function invRead(box) {
+  return Array.prototype.map.call(box.querySelectorAll('.invr'), function (r) { return { invoice_no: r.querySelector('.inv_no').value.trim(), qty: r.querySelector('.inv_q').value.trim(), value: r.querySelector('.inv_v').value.trim() }; })
+    .filter(function (r) { return r.invoice_no || r.qty !== '' || r.value !== ''; });
+}
+function invTotals(rows) {
+  var anyQ = rows.some(function (r) { return r.qty !== ''; }), anyV = rows.some(function (r) { return r.value !== ''; });
+  return { n: rows.length, anyQ: anyQ, anyV: anyV, q: rows.reduce(function (a, r) { return a + (Number(r.qty) || 0); }, 0), v: rows.reduce(function (a, r) { return a + (Number(String(r.value).replace(/[,₹\s]/g, '')) || 0); }, 0) };
+}
+/** '' when ok, else a Hinglish error. */
+function invCheck(rows) {
+  if (!rows.length) return 'Invoice no daalein';
+  if (rows.some(function (r) { return !r.invoice_no; })) return 'Har invoice row mein invoice no daalein';
+  var seen = {}, dup = ''; rows.forEach(function (r) { var k = r.invoice_no.toUpperCase().replace(/\s+/g, ' '); if (seen[k]) dup = r.invoice_no; seen[k] = 1; });
+  if (dup) return 'Invoice ' + dup + ' do baar likha hai';
+  if (rows.some(function (r) { return r.qty !== '' && !(Number(r.qty) >= 0); })) return 'Invoice qty galat hai';
+  if (rows.some(function (r) { return r.value !== '' && !(Number(String(r.value).replace(/[,₹\s]/g, '')) >= 0); })) return 'Invoice value galat hai';
+  if (rows.length > 30) return 'Ek order par 30 se zyada invoice nahi';
+  return '';
+}
+function bindInvEditor(box) {
+  if (!box) return;
+  var target = box.dataset.target === '' ? null : Number(box.dataset.target);
+  function tot() {
+    var t = invTotals(invRead(box)), warn = t.anyQ && target != null && isFinite(target) && t.q !== target;
+    box.querySelector('.invtot').innerHTML = t.n ? 'Total: <b>' + t.n + ' invoice' + (t.n > 1 ? 's' : '') + '</b>' + (t.anyQ ? ' • <b>' + pcs(t.q) + '</b>' : '') + (t.anyV ? ' • <b>' + inr(t.v) + '</b>' : '') +
+      (warn ? ' <span class="short">⚠ Total ' + t.q + ' pcs, picked ' + target + ' pcs se alag hai</span>' : '') : '<span class="muted">Abhi koi invoice nahi</span>';
+  }
+  function wire() {
+    Array.prototype.forEach.call(box.querySelectorAll('[data-invrm]'), function (b) { b.onclick = function () { var rs = box.querySelectorAll('.invr'); if (rs.length > 1) b.parentNode.remove(); else Array.prototype.forEach.call(b.parentNode.querySelectorAll('input'), function (i) { i.value = ''; }); tot(); }; });
+    Array.prototype.forEach.call(box.querySelectorAll('input'), function (i) { i.oninput = tot; });
+  }
+  box.querySelector('[data-invadd]').onclick = function () {
+    var wrap = document.createElement('div'); wrap.innerHTML = invRowHtml({}); var row = wrap.firstChild; box.querySelector('.invrows').appendChild(row); wire(); tot(); row.querySelector('.inv_no').focus();
+  };
+  wire(); tot();
 }
 
 // ---------------- new / edit manual order
