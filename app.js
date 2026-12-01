@@ -1493,7 +1493,7 @@ function vOrder(v, id) {
     if (mine) {
       if (nx === 'allocate') act = '<div class="grid2"><div>' + whoSel('w_picker', 'picker', o.picker_name, 'Pick kaun karega') + '</div><div>' + whoSel('w_checker', 'checker', o.checker_name, 'Check kaun karega') + '</div><div>' + whoSel('w_biller', 'biller', o.biller_name, 'Bill kaun karega') + '</div><div>' + whoSel('w_packer', 'packer', o.packer_name, 'Pack kaun karega') + '</div></div>';
       else act = whoSel('w_done', STEP_ROLE[nx][0], o[STEP_ROLE[nx][1]] || (role() === STEP_ROLE[nx][0] ? S.user.name : ''), 'Kisne kiya (naam)');
-      if (nx === 'bill') act += '<div class="grid2"><div><label>Invoice no' + (cyc ? ' (is leftover cycle ka)' : '') + '</label><input id="inv"></div><div><label>Billed qty (pcs)</label><input id="bq" type="number" value="' + h(cyc ? (cyc.qty || cyc.planned_qty) : o.picked_qty) + '"></div></div>' + (cyc && o.invoice_no ? '<p class="small muted">Pehla invoice ' + h(o.invoice_no) + ' nahi badlega. Yeh naya bill is cycle par lagega.</p>' : '') + (isStore(o) ? '<div class="card" style="margin:6px 0"><label><b>Pending page</b>' + (o.photo_pending_id ? ' <span class="small" style="color:#1e7e34">(lagi hui hai, nayi chunein to badal jayegi)</span>' : ' *') + '</label><input type="file" accept="image/*" capture="environment" data-ph="pending"><div class="small muted" id="phs_pending"></div><img id="phv_pending" style="max-width:160px;max-height:160px;display:none;margin-top:6px;border:1px solid var(--line)"></div>' : '');
+      if (nx === 'bill') act += '<div class="grid2"><div><label>Invoice no' + (cyc ? ' (is leftover cycle ka)' : '') + '</label><input id="inv"></div><div><label>Billed qty (pcs)</label><input id="bq" type="number" value="' + h(cyc ? (cyc.qty || cyc.planned_qty) : o.picked_qty) + '"></div></div>' + (cyc && o.invoice_no ? '<p class="small muted">Pehla invoice ' + h(o.invoice_no) + ' nahi badlega. Yeh naya bill is cycle par lagega.</p>' : '') + (isStore(o) ? photoInputs({ pending: o.photo_pending_id }, [['pending', 'Pending page']]) : '');
       if (nx === 'pack') act += packBoxFormHtml();
       act += '<button class="good big" id="stepb" style="margin-top:10px">✔ ' + STEPS.filter(function (s) { return s[0] === nx; })[0][3] + ' confirm</button>';
     }
@@ -1530,8 +1530,9 @@ function vOrder(v, id) {
       }
       function goStep() { return call('step', d).then(function () { toast('Ho gaya ✔'); vOrder(v, id); }).catch(function (e) { if (b) b.disabled = false; fail(e); }); }
       if (nx === 'bill' && isStore(o)) {
-        if (!billPhotos.pending && !o.photo_pending_id) return toast('Pending page ki photo lagayein', 'err');
-        if (billPhotos.pending) { b.disabled = true; return uploadPhoto(o.id, 'pending', billPhotos.pending).then(goStep).catch(function (e) { b.disabled = false; fail(e); }); }
+        var bpp = billPhotos.pending || [];
+        if (!bpp.length && !o.photo_pending_id) return toast('Pending page ki photo lagayein', 'err');
+        if (bpp.length) { b.disabled = true; return uploadPages([o.id], 'pending', bpp, false).then(function (bad) { if (bad.length) throw new Error('Pending page ' + bad.join(', ') + ' upload nahi hua, dobara try karein.'); return goStep(); }).catch(function (e) { b.disabled = false; fail(e); }); }
       }
       goStep();
     };
@@ -1711,7 +1712,7 @@ var PHOTO_CREATE_KINDS = [['order', 'Order photo']];
 function isStore(o) { return o && o.source === STORE_SRC; }
 function storeList() { return (S.m && S.m.stores) || STORE_FALLBACK; }
 function storeOf(o) { return o.store_name || o.dealer_name; }
-function photoOf(o) { return (o && o.photos) || { order: o && o.photo_order_id ? 1 : 0, pending: o && o.photo_pending_id ? 1 : 0, exec: o && o.photo_exec_id ? 1 : 0 }; }
+function photoOf(o) { return (o && o.photos) || { order: photoIdList(o && o.photo_order_id).length, pending: photoIdList(o && o.photo_pending_id).length, exec: photoIdList(o && o.photo_exec_id).length }; }
 function storeIsBilled(o) { return !!(o && (o.invoice_no || o.billed_at || ['billed', 'packed', 'dispatched'].indexOf(o.stage) >= 0)); }
 /** Missing required photos: order photo always, pending page after bill. Exec is never required. */
 function storePhotoMissing(o) {
@@ -1730,7 +1731,7 @@ function photoShowKinds(o) {
 }
 function photoFlags(o) {
   var ph = photoOf(o);
-  return photoShowKinds(o).map(function (k) { return ph[k[0]] ? '<span class="pill" style="background:#e6f4ea;color:#1e7e34">✔ ' + k[1] + '</span>' : '<span class="pill" style="background:#fdecea;color:#c0392b">✖ ' + k[1] + ' nahi</span>'; }).join(' ');
+  return photoShowKinds(o).map(function (k) { return ph[k[0]] ? '<span class="pill" style="background:#e6f4ea;color:#1e7e34">✔ ' + k[1] + (ph[k[0]] > 1 ? ' (' + ph[k[0]] + ' pages)' : '') + '</span>' : '<span class="pill" style="background:#fdecea;color:#c0392b">✖ ' + k[1] + ' nahi</span>'; }).join(' ');
 }
 function canEditStorePhoto(k, have) {
   if (k === 'order') return canNew();
@@ -1754,27 +1755,93 @@ function compressImg(file) {
     rd.readAsDataURL(file);
   });
 }
-function uploadPhoto(id, kind, ph) { return call('uploadStorePhoto', { order_id: id, kind: kind, mime: ph.mime, b64: ph.b64 }); }
+/* v49: multi-page store photos (camera one by one, or several photos / PDF at once). Pages keep their order; preview, move and remove before upload. */
+function hasPhotoPages() { return !!(S.m && S.m.features && S.m.features.photo_pages); }
+function hasStoreMulti() { return !!(S.m && S.m.features && S.m.features.store_multi); }
+function photoIdList(v) { return String(v == null ? '' : v).split(/[\s,]+/).filter(function (x) { return !!x; }); }
+var PAGE_MAX = 20, PDF_MAX_B64 = 4 * 1024 * 1024;
+/** Rough PDF page count from the raw bytes (/Type /Page objects). 0 = unknown. */
+function pdfPageCount(b64) { try { var m = atob(b64).match(/\/Type\s*\/Page(?![a-z])/g); return m ? m.length : 0; } catch (e) { return 0; } }
+/** One picked file -> page {mime, b64, url, name, kb, pdf, pages}. Photos are shrunk (1600px JPEG); PDFs go as they are (max 3 MB). */
+function readPage(file) {
+  if (file && file.type === 'application/pdf' || /\.pdf$/i.test(file && file.name || '')) {
+    if (!hasPhotoPages()) return Promise.reject(new Error('PDF ke liye server update (Code_v47) chahiye. Abhi photo lagayein.'));
+    return new Promise(function (ok, bad) {
+      var rd = new FileReader(); rd.onerror = function () { bad(new Error('PDF padh nahi paye.')); };
+      rd.onload = function () { var b64 = String(rd.result).split(',')[1] || ''; if (b64.length > PDF_MAX_B64) return bad(new Error(file.name + ': PDF 3 MB se badi hai. Chhoti PDF ya photos lagayein.')); ok({ mime: 'application/pdf', b64: b64, url: '', name: file.name, kb: Math.round(b64.length * 0.75 / 1024), pdf: 1, pages: pdfPageCount(b64) }); };
+      rd.readAsDataURL(file);
+    });
+  }
+  return compressImg(file).then(function (p) { p.name = file.name; p.kb = Math.round(p.b64.length * 0.75 / 1024); return p; });
+}
+/** Page picker per photo kind. have = { kind: existing id list }. Old server (no photo_pages): one photo per kind, like before. */
 function photoInputs(have, kinds) {
-  return (kinds || PHOTO_CREATE_KINDS).map(function (k) { return '<div class="card" style="margin:6px 0"><label><b>' + k[1] + '</b>' + (have && have[k[0]] ? ' <span class="small" style="color:#1e7e34">(lagi hui hai, nayi chunein to badal jayegi)</span>' : ' *') + '</label>' +
-    '<input type="file" accept="image/*" capture="environment" data-ph="' + k[0] + '"><div class="small muted" id="phs_' + k[0] + '"></div><img id="phv_' + k[0] + '" style="max-width:160px;max-height:160px;display:none;margin-top:6px;border:1px solid var(--line)"></div>'; }).join('');
+  var multi = hasPhotoPages();
+  return (kinds || PHOTO_CREATE_KINDS).map(function (k) {
+    var n = have ? photoIdList(have[k[0]]).length : 0;
+    return '<div class="card" style="margin:6px 0"><label><b>' + k[1] + '</b>' + (n ? ' <span class="small" style="color:#1e7e34">(' + n + ' page lagi hui' + (multi ? ', nayi pages aakhir mein jud jayengi' : ', nayi chunein to badal jayegi') + ')</span>' : ' *') + '</label>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0"><label class="btn sm" style="white-space:nowrap">📷 Camera' + (multi ? ' (ek ek page)' : '') + '<input type="file" accept="image/*" capture="environment" data-ph="' + k[0] + '" style="display:none"></label>' +
+      '<label class="btn sm" style="white-space:nowrap">🖼️ ' + (multi ? 'Photos / PDF (kai pages)' : 'Photo chunein') + '<input type="file" accept="' + (multi ? 'image/*,application/pdf' : 'image/*') + '"' + (multi ? ' multiple' : '') + ' data-ph="' + k[0] + '" style="display:none"></label></div>' +
+      '<div class="small muted" id="phs_' + k[0] + '"></div><div id="pgl_' + k[0] + '" data-pgl="' + k[0] + '"></div></div>';
+  }).join('');
+}
+function pageListHtml(k, list) {
+  return list.map(function (p, i) {
+    return '<div class="pgi" style="display:inline-block;margin:4px 6px 4px 0;text-align:center;vertical-align:top;width:124px">' +
+      (p.pdf ? '<div style="width:110px;height:132px;border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#fafafa"><span style="font-size:30px">📄</span><span class="small"><b>PDF</b>' + (p.pages ? ' · ' + p.pages + ' pg' : '') + '</span></div>'
+        : '<img src="' + p.url + '" style="width:110px;height:132px;object-fit:cover;border:1px solid var(--line);border-radius:8px">') +
+      '<div class="small"><b>Page ' + (i + 1) + '</b> · ' + p.kb + ' KB</div><div style="display:flex;gap:3px;justify-content:center;flex-wrap:nowrap">' +
+      '<button class="sm" style="padding:4px 9px;font-size:13px;min-width:0" data-pgm="' + k + ':' + i + ':-1"' + (i ? '' : ' disabled') + ' title="Pehle">◀</button>' +
+      '<button class="sm" style="padding:4px 9px;font-size:13px;min-width:0" data-pgm="' + k + ':' + i + ':1"' + (i < list.length - 1 ? '' : ' disabled') + ' title="Baad mein">▶</button>' +
+      '<button class="sm" style="padding:4px 9px;font-size:13px;min-width:0;color:#c0392b" data-pgx="' + k + ':' + i + '" title="Hatayein">✖</button></div></div>';
+  }).join('');
 }
 function bindPhotoInputs(store) {
+  function draw(k) {
+    var list = store[k] || [], el = $('pgl_' + k); if (!el) return;
+    el.innerHTML = pageListHtml(k, list);
+    $('phs_' + k).textContent = list.length ? list.length + ' page ready (' + list.reduce(function (a, p) { return a + p.kb; }, 0) + ' KB). Order theek karne ke liye ◀ ▶ dabayein.' : '';
+    Array.prototype.forEach.call(el.querySelectorAll('[data-pgm]'), function (b) { b.onclick = function (e) { e.preventDefault(); var x = b.dataset.pgm.split(':'), i = Number(x[1]), j = i + Number(x[2]), l = store[x[0]]; var t = l[i]; l[i] = l[j]; l[j] = t; draw(x[0]); }; });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-pgx]'), function (b) { b.onclick = function (e) { e.preventDefault(); var x = b.dataset.pgx.split(':'); store[x[0]].splice(Number(x[1]), 1); if (!store[x[0]].length) delete store[x[0]]; draw(x[0]); }; });
+  }
   Array.prototype.forEach.call(document.querySelectorAll('[data-ph]'), function (inp) {
     inp.onchange = function () {
-      var k = inp.dataset.ph, f = inp.files[0]; delete store[k]; $('phv_' + k).style.display = 'none'; if (!f) return;
-      $('phs_' + k).textContent = 'Photo chhoti kar rahe hain...';
-      compressImg(f).then(function (ph) { store[k] = ph; $('phv_' + k).src = ph.url; $('phv_' + k).style.display = ''; $('phs_' + k).textContent = 'Ready (' + Math.round(ph.b64.length * 0.75 / 1024) + ' KB)'; })
-        .catch(function (e) { inp.value = ''; $('phs_' + k).textContent = ''; fail(e); });
+      var k = inp.dataset.ph, files = Array.prototype.slice.call(inp.files || []); inp.value = ''; if (!files.length) return;
+      var multi = hasPhotoPages();
+      if (!multi) { files = files.slice(0, 1); delete store[k]; }
+      var room = PAGE_MAX - (store[k] || []).length;
+      if (files.length > room) { toast('Ek type mein max ' + PAGE_MAX + ' pages. Pehle ' + room + ' hi liye.', 'err'); files = files.slice(0, Math.max(0, room)); }
+      $('phs_' + k).textContent = files.length + ' page taiyaar kar rahe hain...';
+      files.reduce(function (p, f) { return p.then(function () { return readPage(f).then(function (pg) { (store[k] = store[k] || []).push(pg); }).catch(function (e) { toast(e.message, 'err'); }); }); }, Promise.resolve()).then(function () { draw(k); });
     };
   });
 }
-/** Upload photos one by one. Returns kinds that failed (order stays saved). */
-function uploadAll(id, store) {
+/** Upload pages of one kind to one or more orders (multi-store entry shares the same Drive file). replace: first page replaces old pages. Returns failed page numbers. */
+function uploadPages(ids, kind, list, replace) {
   var bad = [];
-  return Object.keys(store).reduce(function (p, k) { return p.then(function () { return uploadPhoto(id, k, store[k]).catch(function () { bad.push(k); }); }); }, Promise.resolve()).then(function () { return bad; });
+  if (!hasPhotoPages()) return ids.reduce(function (p, id) { return p.then(function () { return uploadPhoto(id, kind, list[0]).catch(function () { bad.push(1); }); }); }, Promise.resolve()).then(function () { return bad; });
+  return list.reduce(function (p, pg, i) { return p.then(function () { return call('uploadStorePhoto', { order_ids: ids, order_id: ids[0], kind: kind, mime: pg.mime, b64: pg.b64, append: replace && i === 0 ? 0 : 1, page: i + 1 }).catch(function () { bad.push(i + 1); }); }); }, Promise.resolve()).then(function () { return bad; });
+}
+function uploadPhoto(id, kind, ph) { return call('uploadStorePhoto', { order_id: id, kind: kind, mime: ph.mime, b64: ph.b64 }); }
+/** Upload all picked pages (kind -> list). ids = one order id or a list. Returns kinds that had a failed page (order stays saved). */
+function uploadAll(ids, store) {
+  ids = [].concat(ids); var bad = [];
+  return Object.keys(store).reduce(function (p, k) { return p.then(function () { return uploadPages(ids, k, store[k] || [], false).then(function (b) { if (b.length) bad.push(k); }); }); }, Promise.resolve()).then(function () { return bad; });
 }
 function kindLbl(k) { var x = PHOTO_KINDS.filter(function (x) { return x[0] === k; })[0]; return x ? x[1] : k; }
+/** Full-screen page viewer with Pichla / Agla. PDFs open inline (iframe) with a Kholein link. */
+function openPageViewer(o, k, i, n) {
+  var ids = photoIdList(o[{ order: 'photo_order_id', pending: 'photo_pending_id', exec: 'photo_exec_id' }[k]]);
+  call('getStorePhoto', { order_id: o.id, kind: k, page: i, file_id: ids[i] || '' }).then(function (r) {
+    var tot = r.pages || n || 1, pg = r.page != null ? r.page : i, isPdf = /pdf/.test(r.mime), url = '';
+    if (isPdf) { var bin = atob(r.b64), arr = new Uint8Array(bin.length); for (var j = 0; j < bin.length; j++) arr[j] = bin.charCodeAt(j); url = URL.createObjectURL(new Blob([arr], { type: 'application/pdf' })); }
+    var d = sheet('<h3>' + kindLbl(k) + (tot > 1 ? ' · Page ' + (pg + 1) + ' / ' + tot : '') + '</h3>' +
+      (tot > 1 ? '<div class="row" style="gap:6px;margin-bottom:6px"><button class="sm" data-pvn="-1"' + (pg ? '' : ' disabled') + '>◀ Pichla</button><button class="sm" data-pvn="1"' + (pg < tot - 1 ? '' : ' disabled') + '>Agla ▶</button></div>' : '') +
+      (isPdf ? '<iframe src="' + url + '" style="width:100%;height:70vh;border:1px solid var(--line)"></iframe><a class="btn sm" href="' + url + '" target="_blank" download="' + h((o.track_no || o.order_no || o.id) + '_' + k + '_p' + (pg + 1)) + '.pdf">📄 PDF kholein / download</a>'
+        : '<img src="data:' + h(r.mime) + ';base64,' + r.b64 + '" style="width:100%;height:auto">'));
+    Array.prototype.forEach.call(d.querySelectorAll('[data-pvn]'), function (b) { b.onclick = function () { d.remove(); openPageViewer(o, k, pg + Number(b.dataset.pvn), tot); }; });
+  }).catch(fail);
+}
 function vStoreQueue(v) {
   var bk = LS.getItem('imw_sbqf') || 'last7', bd1 = LS.getItem('imw_sbqd1') || '', bd2 = LS.getItem('imw_sbqd2') || '';
   var br0 = billedQRange(bk, bd1, bd2);
@@ -1983,52 +2050,90 @@ function vStoreNew(v, ed) {
   if (!canNew()) return go('/sq');
   var stores = storeList(), cur = ed ? (ed.store_name || '') : '', lines = ed ? ed.lines.map(function (l) { return { brand: l.brand, item: l.item, qty: l.ordered_qty }; }) : [{ brand: '' }], photos = {};
   var have = ed ? { order: ed.photo_order_id, pending: ed.photo_pending_id, exec: ed.photo_exec_id } : null;
+  /* v49: new entry = tick one or more stores (Sab stores = all). Each store gets its own order with the same lines. Edit stays one store. */
+  var storeBox = ed ? '<label>Store *</label><select id="sst"><option value="">Store chunein</option>' + stores.map(function (x) { return '<option' + (x === cur ? ' selected' : '') + '>' + h(x) + '</option>'; }).join('') + '</select><div class="small muted">Dealer: ' + h(ed.dealer_name) + '</div>'
+    : '<div class="row" style="align-items:center"><label style="flex:1;margin:0">Store(s) * <span class="small muted" id="sstn">koi nahi chuna</span></label><label class="chk" style="flex:0;white-space:nowrap;min-height:0"><input type="checkbox" id="sall"> <b>Sab stores (' + stores.length + ')</b></label></div>' +
+      '<div class="grid2" id="sstl" style="margin-top:4px">' + stores.map(function (x) { return '<label class="chk" style="border:1px solid var(--line);border-radius:10px;padding:4px 8px;min-height:40px"><input type="checkbox" class="sstc" value="' + h(x) + '"> ' + h(x) + '</label>'; }).join('') + '</div>' +
+      '<div class="small muted" style="margin-top:4px">Ek se zyada store chunein to har store ka alag order banega (same brand lines), taaki har store ka pick, bill aur dispatch alag chale. Order photo pages sab orders par lag jayengi. Store ka dealer apne aap juda jayega.</div>';
   v.innerHTML = '<h2>' + (ed ? 'Edit store order ' + h(ono(ed)) : 'Naya store order (Karwa Marketing)') + '</h2><datalist id="dl_brand">' + BRANDS.map(function (b) { return '<option value="' + b + '">'; }).join('') + '</datalist>' +
-    '<div class="card"><label>Store *</label><select id="sst"><option value="">Store chunein</option>' + stores.map(function (x) { return '<option' + (x === cur ? ' selected' : '') + '>' + h(x) + '</option>'; }).join('') + '</select>' +
-    (ed ? '<div class="small muted">Dealer: ' + h(ed.dealer_name) + '</div>' : '<div class="small muted">Store ka dealer apne aap juda jayega (area / van plan ke liye). Na mile to naya "Intimissi store" dealer ban jayega.</div>') + '</div>' +
+    '<div class="card">' + storeBox + '</div>' +
     '<div class="card"><div class="grid2"><div><label>Order kisne liya (taken by)</label><input id="tb" value="' + h(ed ? ed.taken_by : S.user.name) + '"></div><div><label>Priority</label><select id="pri">' + S.m.priorities.map(function (x) { return '<option' + (ed && ed.priority === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div>' +
     '<div><label>Expected dispatch date (optional)</label><input id="exd" type="date" value="' + h(ed ? ed.expected_date : '') + '"></div><div><label>Source</label><input value="' + STORE_SRC + '" disabled></div></div></div>' +
-    '<div class="card"><h3>Brand / items</h3><div id="lns"></div><button class="sm" id="al">+ Brand line</button><div class="small muted" id="tot"></div></div>' +
-    '<div class="card"><h3>Photos</h3><p class="small muted">Order banate time sirf Order photo zaroori hai. Pending page bill ke time lagenge. Phone par camera khulega, computer par file chunein.</p>' + photoInputs(have, PHOTO_CREATE_KINDS) + '</div>' +
+    '<div class="card"><h3>Brand / items' + (ed ? '' : ' <span class="small muted">(har chune store ke liye)</span>') + '</h3><div id="lns"></div><button class="sm" id="al">+ Brand line</button><div class="small muted" id="tot"></div></div>' +
+    '<div class="card"><h3>Photos</h3><p class="small muted">Order banate time Order photo zaroori hai. ' + (hasPhotoPages() ? 'Kai pages ho to Camera se ek ek page lein ya ek saath kai photos / PDF chunein. ' : '') + 'Pending page bill ke time lagenge.</p>' + photoInputs(have, PHOTO_CREATE_KINDS) + '</div>' +
     '<div class="card"><label>Remarks (optional)</label><textarea id="rm" rows="2">' + h(ed ? ed.remarks : '') + '</textarea></div><button class="primary big" id="sv">' + (ed ? 'Save changes' : 'Store order banayein') + '</button>';
+  function picked() { return ed ? (val('sst') ? [val('sst')] : []) : Array.prototype.filter.call(document.querySelectorAll('.sstc'), function (c) { return c.checked; }).map(function (c) { return c.value; }); }
+  function showPicked() {
+    if (ed) return; var p = picked(), n = p.length;
+    $('sstn').textContent = n ? n + ' store chune' + (n > 1 ? ' = ' + n + ' alag orders' : '') : 'koi nahi chuna';
+    $('sall').checked = n === stores.length; $('sall').indeterminate = n > 0 && n < stores.length;
+    $('sv').textContent = n > 1 ? n + ' store orders banayein' : 'Store order banayein';
+  }
+  if (!ed) {
+    Array.prototype.forEach.call(document.querySelectorAll('.sstc'), function (c) { c.onchange = showPicked; });
+    $('sall').onchange = function () { var on = this.checked; Array.prototype.forEach.call(document.querySelectorAll('.sstc'), function (c) { c.checked = on; }); showPicked(); };
+  }
   function readLines() { lines = Array.prototype.map.call(document.querySelectorAll('.ln'), function (r) { return { brand: r.querySelector('.lb').value, item: r.querySelector('.li').value, qty: r.querySelector('.lq').value }; }); }
-  function total() { readLines(); $('tot').textContent = 'Total: ' + lines.reduce(function (a, l) { return a + (Number(l.qty) || 0); }, 0) + ' pcs'; }
+  function total() { readLines(); var t = lines.reduce(function (a, l) { return a + (Number(l.qty) || 0); }, 0), n = ed ? 1 : picked().length; $('tot').textContent = 'Total: ' + t + ' pcs' + (n > 1 ? ' har store (' + n + ' stores = ' + (t * n) + ' pcs)' : ''); }
   function drawLines() {
     $('lns').innerHTML = lines.map(function (l, i) { return '<div class="ln" style="border-bottom:1px solid var(--line);padding:6px 0"><div class="grid2"><div><label>Brand *</label><input class="lb" list="dl_brand" value="' + h(l.brand) + '"></div><div><label>Item (optional)</label><input class="li" value="' + h(l.item) + '"></div><div><label>Qty (pcs) *</label><input class="lq" type="number" min="1" inputmode="numeric" value="' + h(l.qty) + '"></div></div>' + (lines.length > 1 && !(ed && ed.picked_at) ? '<button class="sm" data-rm="' + i + '">Line hatayein</button>' : '') + '</div>'; }).join('');
     Array.prototype.forEach.call(document.querySelectorAll('[data-rm]'), function (b) { b.onclick = function () { readLines(); lines.splice(Number(b.dataset.rm), 1); drawLines(); }; });
     Array.prototype.forEach.call(document.querySelectorAll('.lq'), function (e) { e.oninput = total; }); total();
   }
+  if (!ed) Array.prototype.forEach.call(document.querySelectorAll('.sstc,#sall'), function (c) { c.addEventListener('change', total); });
   $('al').onclick = function () { if (ed && ed.picked_at) return toast('Pick ke baad line add nahi ho sakti', 'err'); readLines(); lines.push({ brand: '' }); drawLines(); };
   drawLines(); bindPhotoInputs(photos);
   $('sv').onclick = function () {
-    readLines(); var st = val('sst'); if (!st) return toast('Store chunein', 'err');
-    var miss = PHOTO_CREATE_KINDS.filter(function (k) { return !photos[k[0]] && !(have && have[k[0]]); });
+    readLines(); var sts = picked(); if (!sts.length) return toast(ed ? 'Store chunein' : 'Kam se kam ek store chunein', 'err');
+    var miss = PHOTO_CREATE_KINDS.filter(function (k) { return !(photos[k[0]] && photos[k[0]].length) && !(have && have[k[0]]); });
     if (!ed && miss.length) return toast(miss.map(function (k) { return k[1]; }).join(', ') + ' ki photo lagayein', 'err');
-    var d = { store: st, source: STORE_SRC, priority: val('pri'), taken_by: val('tb'), expected_date: val('exd'), remarks: val('rm'), lines: lines };
+    if (sts.length > 1 && !confirm(sts.length + ' stores ke liye ' + sts.length + ' alag store orders banenge, har ek mein yahi brand lines. Theek hai?')) return;
+    var d = { store: sts[0], source: STORE_SRC, priority: val('pri'), taken_by: val('tb'), expected_date: val('exd'), remarks: val('rm'), lines: lines };
     var btn = $('sv'); btn.disabled = true;
-    var save = ed ? call('editOrder', Object.assign(d, { id: ed.id })).then(function () { return { id: ed.id }; }) : call('createStoreOrder', d);
-    save.then(function (r) {
-      var id = r.id; if (!ed) toast((r.track_no ? r.track_no + ' / ' : '') + r.order_no + ' ban gaya, order photo upload ho rahi hai...');
-      return uploadAll(id, photos).then(function (bad) {
-        if (bad.length) toast('Order save hai, par ' + bad.map(kindLbl).join(', ') + ' upload nahi hui. Order page se dobara lagayein.', 'err'); else toast(ed ? 'Saved' : 'Store order aur order photo save ho gayi ✔');
-        S.dl = null; go('/o/' + id);
+    var save;
+    if (ed) save = call('editOrder', Object.assign(d, { id: ed.id })).then(function () { return [{ id: ed.id }]; });
+    else if (hasStoreMulti()) save = call('createStoreOrders', Object.assign({}, d, { stores: sts })).then(function (r) { return r.orders; });
+    else save = sts.reduce(function (p, st) { return p.then(function (acc) { return call('createStoreOrder', Object.assign({}, d, { store: st })).then(function (r) { r.store = st; acc.push(r); return acc; }).catch(function (e) { if (!acc.length) throw e; toast(acc.length + ' order ban gaye, ' + st + ' par ruk gaya: ' + e.message, 'err'); return acc; }); }); }, Promise.resolve([]));
+    save.then(function (rs) {
+      var ids = rs.map(function (r) { return r.id; });
+      if (!ed) toast(rs.map(function (r) { return (r.track_no ? r.track_no + ' / ' : '') + r.order_no; }).join(', ') + ' ban gaya, photo upload ho rahi hai...');
+      return uploadAll(ids, photos).then(function (bad) {
+        if (bad.length) toast('Order save hai, par ' + bad.map(kindLbl).join(', ') + ' ke kuch pages upload nahi hue. Order page se dobara lagayein.', 'err');
+        else toast(ed ? 'Saved' : (rs.length > 1 ? rs.length + ' store orders aur photo pages save ho gaye ✔' : 'Store order aur order photo save ho gayi ✔'));
+        S.dl = null; go(rs.length > 1 ? '/sq' : '/o/' + ids[0]);
       });
     }).catch(function (e) { btn.disabled = false; fail(e); });
   };
 }
-/** Order detail: required / existing photos with view + add / replace. Old execution photos still show. Photo bytes are fetched only when tapped. */
+/** Order detail: photo pages per kind with view (Pichla / Agla), add pages, replace all, move, remove. Photo bytes are fetched only when tapped. */
 function storePhotosCard(v, o) {
-  var have = { order: o.photo_order_id, pending: o.photo_pending_id, exec: o.photo_exec_id }, box = document.createElement('div'); box.className = 'card';
+  var col = { order: 'photo_order_id', pending: 'photo_pending_id', exec: 'photo_exec_id' }, have = { order: o.photo_order_id, pending: o.photo_pending_id, exec: o.photo_exec_id }, multi = hasPhotoPages(), box = document.createElement('div'); box.className = 'card';
   box.innerHTML = '<h3>🏬 Store order: ' + h(storeOf(o)) + '</h3><div class="small" style="margin-bottom:6px">' + photoFlags(o) + '</div>' +
-    photoShowKinds(o).map(function (k) { return '<div class="chk"><b style="flex:1">' + k[1] + '</b>' + (have[k[0]] ? '<button class="sm" data-pv="' + k[0] + '">Dekhein</button>' : '<span class="small short">Nahi lagi</span>') +
-      (canEditStorePhoto(k[0], have) ? '<label class="btn sm" style="flex:0;white-space:nowrap">' + (have[k[0]] ? 'Badlein' : '+ Lagayein') + '<input type="file" accept="image/*" capture="environment" data-pu="' + k[0] + '" style="display:none"></label>' : '') + '</div>'; }).join('');
+    photoShowKinds(o).map(function (k) {
+      var ids = photoIdList(have[k[0]]), ed = canEditStorePhoto(k[0], have), n = ids.length;
+      var canRm = function () { return multi && ed && (n > 1 || k[0] === 'exec' || (k[0] === 'pending' && !storeIsBilled(o))); };
+      return '<div style="border-top:1px solid var(--line);padding:4px 0"><div class="chk"><b style="flex:1">' + k[1] + (n > 1 ? ' <span class="small muted">(' + n + ' pages)</span>' : '') + '</b>' + (n ? '' : '<span class="small short">Nahi lagi</span>') + '</div>' +
+        (ed ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 4px"><label class="btn sm" style="white-space:nowrap">' + (n && multi ? '+ Page add' : n ? 'Badlein' : '+ Lagayein') + '<input type="file" accept="' + (multi ? 'image/*,application/pdf' : 'image/*') + '"' + (multi ? ' multiple' : ' capture="environment"') + ' data-pu="' + k[0] + '" style="display:none"></label>' +
+          (multi ? '<label class="btn sm" style="white-space:nowrap">📷 Camera se page<input type="file" accept="image/*" capture="environment" data-pu="' + k[0] + '" style="display:none"></label>' : '') +
+          (n && multi ? '<label class="btn sm" style="white-space:nowrap">Sab badlein<input type="file" accept="image/*,application/pdf" multiple data-pr="' + k[0] + '" style="display:none"></label>' : '') + '</div>' : '') +
+        ids.map(function (fid, i) { return '<div class="chk" style="padding-left:14px;min-height:36px"><span class="small" style="flex:1">Page ' + (i + 1) + '</span><button class="sm" data-pv="' + k[0] + ':' + i + '">Dekhein</button>' +
+          (multi && ed && n > 1 ? '<button class="sm" data-pm="' + k[0] + ':' + fid + ':-1"' + (i ? '' : ' disabled') + '>▲</button><button class="sm" data-pm="' + k[0] + ':' + fid + ':1"' + (i < n - 1 ? '' : ' disabled') + '>▼</button>' : '') +
+          (canRm() ? '<button class="sm" style="color:#c0392b" data-px="' + k[0] + ':' + fid + '">Hatayein</button>' : '') + '</div>'; }).join('') + '</div>';
+    }).join('');
   v.insertBefore(box, v.children[1] || null);
-  Array.prototype.forEach.call(box.querySelectorAll('[data-pv]'), function (b) { b.onclick = function () {
-    var k = b.dataset.pv; call('getStorePhoto', { order_id: o.id, kind: k }).then(function (r) { sheet('<h3>' + kindLbl(k) + '</h3><img src="data:' + h(r.mime) + ';base64,' + r.b64 + '" style="width:100%;height:auto">'); }).catch(fail);
-  }; });
-  Array.prototype.forEach.call(box.querySelectorAll('[data-pu]'), function (inp) { inp.onchange = function () {
-    var k = inp.dataset.pu, f = inp.files[0]; if (!f) return;
-    compressImg(f).then(function (ph) { return uploadPhoto(o.id, k, ph); }).then(function () { toast(kindLbl(k) + ' lag gayi ✔'); vOrder(v, o.id); }).catch(function (e) { inp.value = ''; fail(e); });
+  function again() { cacheClear(); vOrder(v, o.id); }
+  Array.prototype.forEach.call(box.querySelectorAll('[data-pv]'), function (b) { b.onclick = function () { var x = b.dataset.pv.split(':'); openPageViewer(o, x[0], Number(x[1]), photoIdList(have[x[0]]).length); }; });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-pm]'), function (b) { b.onclick = function () { var x = b.dataset.pm.split(':'); call('moveStorePhoto', { order_id: o.id, kind: x[0], file_id: x[1], dir: Number(x[2]) }).then(again).catch(fail); }; });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-px]'), function (b) { b.onclick = function () { var x = b.dataset.px.split(':'); if (!confirm(kindLbl(x[0]) + ' ka yeh page order se hata dein? (Drive mein file rahegi)')) return; call('removeStorePhoto', { order_id: o.id, kind: x[0], file_id: x[1] }).then(function () { toast('Page hata diya'); again(); }).catch(fail); }; });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-pu],[data-pr]'), function (inp) { inp.onchange = function () {
+    var k = inp.dataset.pu || inp.dataset.pr, replace = !!inp.dataset.pr || !multi, files = Array.prototype.slice.call(inp.files || []); inp.value = ''; if (!files.length) return;
+    if (!multi) files = files.slice(0, 1);
+    if (replace && multi && !confirm(kindLbl(k) + ' ke purane ' + photoIdList(have[k]).length + ' page hata kar yeh ' + files.length + ' page lagayein?')) return;
+    var list = []; toast(files.length + ' page upload ho rahe hain...');
+    files.reduce(function (p, f) { return p.then(function () { return readPage(f).then(function (pg) { list.push(pg); }); }); }, Promise.resolve())
+      .then(function () { return uploadPages([o.id], k, list, replace); })
+      .then(function (bad) { if (bad.length) toast('Page ' + bad.join(', ') + ' upload nahi hua, dobara try karein.', 'err'); else toast(kindLbl(k) + ': ' + list.length + ' page lag gaye ✔'); again(); })
+      .catch(fail);
   }; });
 }
 function vNew(v, ed) {

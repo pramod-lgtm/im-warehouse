@@ -38,12 +38,12 @@ assert.ok(src.indexOf("var PHOTO_CREATE_KINDS = [['order', 'Order photo']]") >= 
 assert.ok(src.indexOf('photoInputs(have, PHOTO_CREATE_KINDS)') >= 0);
 assert.ok(src.indexOf("if (st === 'nophoto') return storePhotoMissing(o).length > 0") >= 0);
 assert.ok(src.indexOf('Pending page ki photo lagayein') >= 0);
-assert.ok(src.indexOf('data-ph="pending"') >= 0);
+assert.ok(src.indexOf("photoInputs({ pending: o.photo_pending_id }, [['pending', 'Pending page']])") >= 0, 'v49 bill step uses the page picker');
 assert.ok(src.indexOf('teen photo') < 0);
 assert.ok(src.indexOf('execution page') < 0);
 assert.ok(/function vStoreNew[\s\S]*photoInputs\(have, PHOTO_CREATE_KINDS\)/.test(src));
 assert.ok(/function vStoreNew[\s\S]*PHOTO_CREATE_KINDS\.filter/.test(src));
 assert.ok(/if \(nx === 'bill'\) act \+=[\s\S]*isStore\(o\)[\s\S]*Pending page/.test(src));
 assert.ok(src.indexOf("if (nx === 'bill' && isStore(o))") >= 0);
-assert.ok(src.indexOf("uploadPhoto(o.id, 'pending'") >= 0);
+assert.ok(src.indexOf("uploadPages([o.id], 'pending', bpp, false)") >= 0, 'v49 bill uploads all pending pages');
 console.log('store_photos ok');
