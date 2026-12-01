@@ -118,7 +118,7 @@ function refreshMastersQuiet() { if (!S.mStale) return; S.mStale = false; call('
 function role() { return S.user && S.user.role; }
 function isMgr() { return role() === 'admin' || role() === 'warehouse_manager'; }
 function isAdmin() { return role() === 'admin'; }
-function can(p, r) { var P = { merge: ['admin', 'warehouse_manager'], view: ['admin', 'warehouse_manager'], bills: ['admin', 'warehouse_manager', 'biller'], hold: ['admin', 'warehouse_manager', 'biller', 'coordinator'], holdmgr: ['admin', 'warehouse_manager', 'coordinator'], delivery: ['admin', 'warehouse_manager', 'dispatch'], sync: ['admin', 'warehouse_manager', 'biller'], manage: ['admin'], recvtime: ['admin', 'warehouse_manager'], routes: ['admin', 'warehouse_manager', 'coordinator'], pendingexec: ['admin', 'warehouse_manager'], bulkfwd: ['admin', 'warehouse_manager'], bulkdeliv: ['admin', 'warehouse_manager', 'dispatch'], po: ['admin', 'warehouse_manager', 'coordinator'], pomgr: ['admin', 'warehouse_manager'] }; return (P[p] || []).indexOf(r || role()) >= 0; }
+function can(p, r) { var P = { merge: ['admin', 'warehouse_manager'], view: ['admin', 'warehouse_manager'], bills: ['admin', 'warehouse_manager', 'biller'], hold: ['admin', 'warehouse_manager', 'biller', 'coordinator'], holdmgr: ['admin', 'warehouse_manager', 'coordinator'], delivery: ['admin', 'warehouse_manager', 'dispatch'], sync: ['admin', 'warehouse_manager', 'biller'], manage: ['admin'], recvtime: ['admin', 'warehouse_manager'], routes: ['admin', 'warehouse_manager', 'coordinator'], pendingexec: ['admin', 'warehouse_manager'], bulkfwd: ['admin', 'warehouse_manager'], bulkdeliv: ['admin', 'warehouse_manager', 'dispatch'], po: ['admin', 'warehouse_manager', 'coordinator'], pomgr: ['admin', 'warehouse_manager'], oo: ['admin', 'warehouse_manager', 'coordinator', 'dispatch'] }; return (P[p] || []).indexOf(r || role()) >= 0; }
 function stageLbl(s) { return (S.m && S.m.stage_label[s]) || s; }
 function ono(o) { return o.order_no || (/^W-/.test(o.src_id) ? o.src_id : '#' + o.id); }
 function trk(o) { return o.track_no ? '<span class="trk">' + h(o.track_no) + '</span> ' : ''; }
@@ -169,7 +169,7 @@ function csv(rows, name) {
 function sheet(html) { var d = document.createElement('div'); d.className = 'sheet'; d.innerHTML = '<div>' + html + '<button class="big" data-close style="margin-top:10px">Band karein</button></div>'; d.addEventListener('click', function (e) { if (e.target === d || e.target.hasAttribute('data-close')) d.remove(); }); document.body.appendChild(d); return d; }
 
 // ---------------- v41 speed layer: local cache (stale-while-revalidate), one batched round trip per screen, lazy lists
-var READ_ACTIONS = { previewBills: 1, poData: 1, poGet: 1, supplierImportPreview: 1, archiveSearch: 1, archivePreview: 1, storeOrders: 1, masters: 1, me: 1, orders: 1, order: 1, dupList: 1, pendingLeft: 1, billedOrders: 1, dealerPending: 1, dealers: 1, dashboard: 1, clusters: 1, holdList: 1, purchaseList: 1, unmatchedBills: 1, routesList: 1, kalDelivery: 1, vanLogList: 1, unmappedDealers: 1, exportOrders: 1, performance: 1, fulfilment: 1, users: 1, staffList: 1, mergeData: 1, mergeOrdersOf: 1, deleteLog: 1, batch: 1, ping: 1, logout: 1 };
+var READ_ACTIONS = { ooData: 1, ooGet: 1, ooImportPreview: 1, previewBills: 1, poData: 1, poGet: 1, supplierImportPreview: 1, archiveSearch: 1, archivePreview: 1, storeOrders: 1, masters: 1, me: 1, orders: 1, order: 1, dupList: 1, pendingLeft: 1, billedOrders: 1, dealerPending: 1, dealers: 1, dashboard: 1, clusters: 1, holdList: 1, purchaseList: 1, unmatchedBills: 1, routesList: 1, kalDelivery: 1, vanLogList: 1, unmappedDealers: 1, exportOrders: 1, performance: 1, fulfilment: 1, users: 1, staffList: 1, mergeData: 1, mergeOrdersOf: 1, deleteLog: 1, batch: 1, ping: 1, logout: 1 };
 var CACHE_MAX_CHARS = 1800000;
 function cachePrefix() { return 'imw_c:' + ((S.user && S.user.id) || 0) + ':'; }
 function cacheGet(key) { try { var s = LS.getItem(cachePrefix() + key); return s ? { s: s, v: JSON.parse(s) } : null; } catch (e) { return null; } }
@@ -242,7 +242,7 @@ function lazyList(el, items, toHtml, opt) {
 }
 // ---------------- router
 function go(p) { if (location.hash !== '#' + p) location.hash = '#' + p; else route(); }
-var NAV = [['/q', '📋', 'Meri queue', null], ['/sq', '🛍️', 'Store orders', null], ['/all', '🏬', 'Sab orders', 'view'], ['/merge', '🔗', 'Merge', 'merge'], ['/dup', '⚠️', 'Duplicates', 'view'], ['/cl', '📍', 'Cluster', 'view'], ['/dl', '🏪', 'Dealers', 'view'], ['/bills', '🧾', 'Billing', 'bills'], ['/disp', '🚚', 'Delivery', 'delivery'], ['/kal', '🚐', 'Kal delivery', 'delivery'], ['/van', '🗺️', 'Van plan', 'routes'], ['/dash', '📊', 'Dashboard', 'view'], ['/perf', '📈', 'Performance', 'view'], ['/ful', '📦', 'Fulfilment', 'view'], ['/hl', '⛔', 'Hold list', 'holdmgr'], ['/po', '🏭', 'Supplier PO', 'po'], ['/arch', '🗄️', 'Archive', 'pendingexec'], ['/dellog', '🗑️', 'Delete log', 'manage'], ['/admin', '⚙️', 'Admin', 'manage']];
+var NAV = [['/q', '📋', 'Meri queue', null], ['/sq', '🛍️', 'Store orders', null], ['/all', '🏬', 'Sab orders', 'view'], ['/merge', '🔗', 'Merge', 'merge'], ['/dup', '⚠️', 'Duplicates', 'view'], ['/cl', '📍', 'Cluster', 'view'], ['/dl', '🏪', 'Dealers', 'view'], ['/bills', '🧾', 'Billing', 'bills'], ['/disp', '🚚', 'Delivery', 'delivery'], ['/kal', '🚐', 'Kal delivery', 'delivery'], ['/van', '🗺️', 'Van plan', 'routes'], ['/dash', '📊', 'Dashboard', 'view'], ['/perf', '📈', 'Performance', 'view'], ['/ful', '📦', 'Fulfilment', 'view'], ['/hl', '⛔', 'Hold list', 'holdmgr'], ['/po', '🏭', 'Supplier PO', 'po'], ['/oo', '🛒', 'Online orders', 'oo'], ['/arch', '🗄️', 'Archive', 'pendingexec'], ['/dellog', '🗑️', 'Delete log', 'manage'], ['/admin', '⚙️', 'Admin', 'manage']];
 /** v41 phone nav: 4 main tabs per role + "More" sheet for the rest (admin had 14 tabs in one scrolling bar). */
 var NAV_PRIMARY = {
   admin: ['/q', '/all', '/disp', '/dash'],
@@ -295,6 +295,7 @@ function route() {
     if (p.indexOf('/sq/edit/') === 0) return call('order', { id: Number(p.slice(9)) }).then(function (r) { vStoreNew(v, r.order); }).catch(fail);
     if (p === '/sq') return vStoreQueue(v);
     if (p === '/po' || p.indexOf('/po/') === 0) return vPO(v, p);
+    if (p === '/oo' || p.indexOf('/oo/') === 0) return vOO(v, p);
     if (p.indexOf('/edit/') === 0) return call('order', { id: Number(p.slice(6)) }).then(function (r) { if (isStore(r.order)) return go('/sq/edit/' + r.order.id); vNew(v, r.order); }).catch(fail);
     var f = { '/q': vQueue, '/all': vAll, '/cl': vClusters, '/bills': vBills, '/disp': vDisp, '/kal': vKalDelivery, '/van': vVanPlan, '/dash': vDash, '/perf': vPerf, '/ful': vFul, '/dl': vDealers, '/admin': vAdmin, '/pr': vPurchase, '/hl': vHoldList, '/dup': vDups, '/merge': vMerge, '/dellog': vDelLog, '/arch': vArchive }[p] || vQueue; f(v);
   }).catch(fail);
@@ -3262,6 +3263,191 @@ function vAdmin(v) {
     Array.prototype.forEach.call(document.querySelectorAll('[data-st]'), function (b) { b.onclick = function () { var x = S.m.staffAll.filter(function (y) { return y.id === Number(b.dataset.st); })[0]; call('saveStaff', { id: x.id, name: x.name, role: x.role, active: !Number(x.active) }).then(function () { S.m = null; route(); }).catch(fail); }; });
   }).catch(fail);
 }
+// ---------------- v51 Online orders (perm oo = admin, manager, coordinator, dispatch). Pairs with backend Code_v49 (block Code_online_orders)
+var OO_LBL = { pending: 'Pending / Ready', shipped: 'Shipped / Despatched', delivered: 'Delivered', cancelled: 'Cancelled', returned: 'RTO / Returned' };
+var OO_SHORT = { pending: 'Pending', shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled', returned: 'RTO / Return' };
+var OO_CLS = { pending: 'sla-soon', shipped: 'st-billed', delivered: 'st-delivered', cancelled: 'st-cancelled', returned: 'st-hold' };
+var OO_ORDER = ['pending', 'shipped', 'delivered', 'cancelled', 'returned'];
+var OO_TPL_HEAD = ['Platform', 'Sale Type', 'Invoice Date', 'Order Id', 'Fusion Vch No', 'SKU', 'MRP', 'Dis%', 'Selling Price Per Item', 'Invoice Amount', 'Shipping and Handling Charges', 'Quantity', 'Payment Mode', 'Buyer name', 'State', 'PIN Code', 'CGST', 'IGST', 'SGST', 'Order State', 'PacketID', 'Tracking ID', 'Courier', 'Despatch Date'];
+var OO_DEPLOY_MSG = 'Online orders server update (Code_v49) abhi deploy nahi hua. Apps Script mein Code_v49 paste karke Manage deployments > pencil > New version karein.';
+function ooFail(e) { if (isUnknownAction(e)) toast(OO_DEPLOY_MSG, 'err'); else fail(e); }
+function ooPill(s) { s = s || 'pending'; return '<span class="pill ' + (OO_CLS[s] || '') + '">' + h(OO_SHORT[s] || s) + '</span>'; }
+function ooQ(patch) { var q = hashQuery(); for (var k in patch) { if (patch[k] === '' || patch[k] == null) delete q[k]; else q[k] = patch[k]; } var s = Object.keys(q).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]); }).join('&'); go('/oo' + (s ? '?' + s : '')); }
+function ooAgeDays() { var n = Number(LS.getItem('imw_oo_age')); return n >= 0 && LS.getItem('imw_oo_age') !== null ? n : 2; }
+function ooAgeOf(l) { return l.age === '' || l.age == null ? null : Number(l.age); }
+function ooSumm(lines, N) {
+  var by = {}, tot = { platform: 'Total', lines: 0, qty: 0, amount: 0, aging: 0 }; OO_ORDER.forEach(function (b) { tot[b] = 0; });
+  lines.forEach(function (l) {
+    var p = l.platform || '-', x = by[p]; if (!x) { x = by[p] = { platform: p, lines: 0, qty: 0, amount: 0, aging: 0 }; OO_ORDER.forEach(function (b) { x[b] = 0; }); }
+    var st = l.status || 'pending'; [x, tot].forEach(function (o) { o.lines++; o[st] = (o[st] || 0) + 1; o.qty += Number(l.qty) || 0; o.amount += Number(l.invoice_amount) || 0; if (st === 'pending' && ooAgeOf(l) != null && ooAgeOf(l) >= N) o.aging++; });
+  });
+  return { rows: Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return b.lines - a.lines || a.platform.localeCompare(b.platform); }), total: tot };
+}
+function ooHay(l) { return [l.platform_order_id, l.tracking_id, l.packet_id, l.buyer_name, l.sku, l.fusion_vch_no, l.courier, l.raw_status].join(' ').toUpperCase(); }
+function ooAgeTxt(l) {
+  var a = ooAgeOf(l); if (a == null) return '';
+  if ((l.status || 'pending') === 'pending') return '<span class="' + (a >= ooAgeDays() ? 'short' : 'muted') + '">' + a + ' din se pending</span>';
+  return l.despatch_days != null ? '<span class="muted">Despatch ' + l.despatch_days + ' din mein</span>' : '';
+}
+function ooCard(l) {
+  return '<a class="card" href="javascript:void 0" data-ool="' + l.id + '" style="display:block;text-decoration:none;color:inherit;margin-bottom:8px">' +
+    '<div class="row"><b style="flex:1 1 auto;word-break:break-all">' + h(l.platform_order_id) + '</b><span style="flex:0 0 auto"><span class="pill src">' + h(l.platform) + '</span> ' + ooPill(l.status) + '</span></div>' +
+    '<div class="small">' + h(dmy(l.invoice_date || l.first_seen || '')) + ' · <b>' + h(l.sku || '-') + '</b> × ' + h(l.qty == null ? '-' : l.qty) + (l.invoice_amount != null ? ' · ' + inr(l.invoice_amount) : '') + (l.payment_mode ? ' · ' + h(l.payment_mode) : '') + '</div>' +
+    '<div class="small muted">' + h(l.buyer_name || '') + (l.state ? ', ' + h(l.state) : '') + (l.pin ? ' ' + h(l.pin) : '') + (l.raw_status ? ' · Status: ' + h(l.raw_status) : '') + '</div>' +
+    '<div class="small">' + (l.tracking_id ? 'Tracking <b>' + h(l.tracking_id) + '</b> ' : '') + (l.courier ? '(' + h(l.courier) + ') ' : '') + (l.packet_id ? '· Packet ' + h(l.packet_id) + ' ' : '') + (l.despatch_date ? '· Despatch ' + h(dmy(l.despatch_date)) + ' ' : '') + (l.delivered_date ? '· Delivered ' + h(dmy(l.delivered_date)) + ' ' : '') + (l.tracking_id || l.packet_id || l.despatch_date ? '<br>' : '') + ooAgeTxt(l) + '</div></a>';
+}
+function ooBindCards(el) { Array.prototype.forEach.call(el.querySelectorAll('[data-ool]'), function (a) { if (a._b) return; a._b = 1; a.onclick = function () { ooLineSheet(Number(a.getAttribute('data-ool'))); }; }); }
+function ooExport(lines, N) {
+  if (!lines.length) return toast('Kuch data nahi', 'err');
+  var A = lines.map(function (l) { return { Platform: l.platform, 'Order Id': l.platform_order_id, SKU: l.sku || '', Qty: l.qty, 'Invoice Date': l.invoice_date || '', 'Fusion Vch No': l.fusion_vch_no || '', 'Invoice Amount': l.invoice_amount, 'Payment Mode': l.payment_mode || '', Buyer: l.buyer_name || '', State: l.state || '', PIN: l.pin || '', Status: OO_LBL[l.status] || l.status, 'Marketplace Status': l.raw_status || '', 'Status Date': l.status_date || '', 'Packet ID': l.packet_id || '', 'Tracking ID': l.tracking_id || '', Courier: l.courier || '', 'Despatch Date': l.despatch_date || '', 'Delivered Date': l.delivered_date || '', 'Age (days)': l.age, 'Days to despatch': l.despatch_days == null ? '' : l.despatch_days, 'Last source': l.last_source || '', Note: l.manual_note || '' }; });
+  var s = ooSumm(lines, N), B = s.rows.concat([s.total]).map(function (x) { var o = { Platform: x.platform, Lines: x.lines, Qty: x.qty, Amount: Math.round(x.amount) }; OO_ORDER.forEach(function (b) { o[OO_LBL[b]] = x[b]; }); o['Pending > ' + N + ' din'] = x.aging; return o; });
+  var C = A.filter(function (x, i) { return lines[i].status === 'pending' && ooAgeOf(lines[i]) != null && ooAgeOf(lines[i]) >= N; });
+  loadXlsx().then(function () {
+    var X = window.XLSX, wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, X.utils.json_to_sheet(A), 'Online orders');
+    X.utils.book_append_sheet(wb, X.utils.json_to_sheet(B), 'Platform summary');
+    X.utils.book_append_sheet(wb, X.utils.json_to_sheet(C.length ? C : [{ Note: 'Koi pending line ' + N + ' din se purani nahi' }]), 'Not despatched');
+    X.writeFile(wb, 'Online-orders-' + today() + '.xlsx'); toast('Excel download: ' + A.length + ' lines');
+  }).catch(function () { csv(A, 'Online-orders'); toast('Excel load nahi hua, CSV download kiya'); });
+}
+function vOO(v, p) {
+  if (!can('oo')) return go('/q');
+  var q = hashQuery(), tab = q.t || 'list', T = '<h2>🛒 Online orders</h2>';
+  v.innerHTML = T + '<div class="card muted center">Load ho raha hai...</div>';
+  var req = { from: q.from || '', to: q.to || '' };
+  loadViewData('oo:' + req.from + ':' + req.to, [{ a: 'ooData', d: req }], function (rs) {
+    var r = rs[0]; if (!r || !r.ok) { v.innerHTML = T + '<div class="card" id="oo_err">' + (r && /Unknown action/i.test(r.error) ? h(OO_DEPLOY_MSG) : h((r && r.error) || 'Error')) + '</div>'; return; }
+    drawOO(v, r.data, q, tab);
+  });
+}
+function drawOO(v, d, q, tab) {
+  var N = ooAgeDays(), fP = q.pf || '', fS = q.st || '', fq = '', all = d.lines || [];
+  var inRange = all.filter(function (l) { return !l.out_of_range; });
+  function base() { return inRange.filter(function (l) { return (!fP || l.platform === fP) && (!fS || l.status === fS); }); }
+  function shown() { var b = base(); return fq ? b.filter(function (l) { return ooHay(l).indexOf(fq) >= 0; }) : b; }
+  var aging = all.filter(function (l) { return (l.status || 'pending') === 'pending' && ooAgeOf(l) != null && ooAgeOf(l) >= N && (!fP || l.platform === fP); }).sort(function (a, b) { return ooAgeOf(b) - ooAgeOf(a); });
+  var k = ooSumm(inRange.filter(function (l) { return !fP || l.platform === fP; }), N).total;
+  var TABS = [['list', 'Orders'], ['plat', 'Platform-wise'], ['age', 'Not despatched (' + aging.length + ')'], ['up', '⬆ Daily upload']];
+  var kp = function (n, lbl, st, cls) { return '<a class="kpi" href="javascript:void 0" data-ok="' + (st || '') + '" style="text-decoration:none;color:inherit' + (fS === st && st ? ';outline:2px solid var(--brand)' : '') + '"><b class="' + (cls || '') + '">' + n + '</b><span>' + lbl + '</span></a>'; };
+  var filt = tab === 'up' ? '' : '<div class="card"><div class="grid4">' +
+    '<div><label>Platform</label><select id="oo_pf"><option value="">Sab platforms</option>' + (d.platforms || []).map(function (x) { return '<option' + (x === fP ? ' selected' : '') + '>' + h(x) + '</option>'; }).join('') + '</select></div>' +
+    (tab === 'list' ? '<div><label>Status</label><select id="oo_st"><option value="">Sab status</option>' + OO_ORDER.map(function (b) { return '<option value="' + b + '"' + (b === fS ? ' selected' : '') + '>' + OO_LBL[b] + '</option>'; }).join('') + '</select></div>' : '') +
+    (tab !== 'age' ? '<div><label>Invoice date se</label><input type="date" id="oo_from" value="' + h(d.from) + '"></div><div><label>Tak</label><input type="date" id="oo_to" value="' + h(d.to) + '"></div>' : '<div><label>Kitne din se pending (N)</label><input type="number" min="0" id="oo_n" value="' + N + '"></div>') + '</div>' +
+    (tab === 'list' ? '<label>Search (order id / tracking / packet / buyer / SKU)</label><input id="oo_q" placeholder="OD3392... / MYEC... / naam">' : '') +
+    '<div class="row" style="margin-top:8px"><button class="sm" id="oo_x" style="flex:0 0 auto">⬇ Excel export</button><span class="small muted" id="oo_cnt"></span></div></div>';
+  v.innerHTML = '<div class="row"><h2 style="flex:1 1 auto">🛒 Online orders</h2>' + (tab !== 'up' ? '<button class="sm primary" id="oo_up" style="flex:0 0 auto">⬆ Daily file upload</button>' : '') + '</div>' +
+    '<div class="grid4" style="margin-bottom:10px" id="oo_kpi">' + kp(k.lines, 'Total lines', '') + kp(k.pending, 'Pending / Ready', 'pending', k.pending ? 'short' : '') + kp(k.shipped, 'Shipped', 'shipped') + kp(k.delivered, 'Delivered', 'delivered') + kp(k.cancelled, 'Cancelled', 'cancelled') + kp(k.returned, 'RTO / Return', 'returned') + '<a class="kpi" href="javascript:void 0" id="oo_kage" style="text-decoration:none;color:inherit"><b class="' + (aging.length ? 'short' : '') + '">' + aging.length + '</b><span>' + N + '+ din se despatch nahi</span></a></div>' +
+    '<div class="seg" id="oo_tabs">' + TABS.map(function (x) { return '<button type="button" class="sm' + (x[0] === tab ? ' on' : '') + '" data-t="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' + filt + '<div id="oo_body"></div>';
+  Array.prototype.forEach.call(v.querySelectorAll('#oo_tabs button'), function (b) { b.onclick = function () { ooQ({ t: b.dataset.t === 'list' ? '' : b.dataset.t }); }; });
+  Array.prototype.forEach.call(v.querySelectorAll('[data-ok]'), function (a) { a.onclick = function () { ooQ({ t: '', st: a.dataset.ok === fS ? '' : a.dataset.ok }); }; });
+  $('oo_kage').onclick = function () { ooQ({ t: 'age' }); };
+  if ($('oo_up')) $('oo_up').onclick = function () { ooQ({ t: 'up' }); };
+  if ($('oo_pf')) $('oo_pf').onchange = function () { ooQ({ pf: val('oo_pf') }); };
+  if ($('oo_st')) $('oo_st').onchange = function () { ooQ({ st: val('oo_st') }); };
+  if ($('oo_from')) { var dch = function () { var f = val('oo_from'), t = val('oo_to'); if (f && t && f > t) return toast('Se date, Tak se pehle honi chahiye', 'err'); ooQ({ from: f, to: t }); }; $('oo_from').onchange = dch; $('oo_to').onchange = dch; }
+  if ($('oo_n')) $('oo_n').onchange = function () { var n = Math.max(0, Math.floor(Number(val('oo_n')) || 0)); LS.setItem('imw_oo_age', String(n)); route(); };
+  var B = $('oo_body');
+  function drawList() {
+    var L = shown(); $('oo_cnt').textContent = L.length + ' lines · ' + L.reduce(function (a, l) { return a + (Number(l.qty) || 0); }, 0) + ' pcs · ' + inr(L.reduce(function (a, l) { return a + (Number(l.invoice_amount) || 0); }, 0)) + ' · ' + dmy(d.from) + ' se ' + dmy(d.to);
+    lazyList(B, L, ooCard, { empty: '<div class="card center muted">Is filter mein koi line nahi. ' + (d.total_saved ? '' : 'Pehle <a href="#/oo?t=up">daily file upload</a> karein.') + '</div>', after: ooBindCards });
+    $('oo_x').onclick = function () { ooExport(L, N); };
+  }
+  if (tab === 'list') { drawList(); $('oo_q').oninput = debounce(function () { fq = val('oo_q').toUpperCase(); drawList(); }, 250); }
+  else if (tab === 'plat') {
+    var s = ooSumm(base(), N), rowsP = s.rows.concat(s.rows.length > 1 ? [s.total] : []);
+    $('oo_cnt').textContent = s.total.lines + ' lines · ' + dmy(d.from) + ' se ' + dmy(d.to);
+    B.innerHTML = '<div class="card"><h3>Platform-wise status</h3>' + (rowsP.length ? table(rowsP, [['platform', 'Platform', function (x) { return x === 'Total' ? '<b>Total</b>' : '<a href="javascript:void 0" data-opf="' + h(x) + '">' + h(x) + '</a>'; }], ['lines', 'Lines'], ['pending', 'Pending', function (x) { return x ? '<b class="short">' + x + '</b>' : '0'; }], ['shipped', OO_SHORT.shipped], ['delivered', OO_SHORT.delivered], ['cancelled', 'Cancel'], ['returned', 'RTO / Return'], ['aging', N + '+ din pending', function (x) { return x ? '<b class="short">' + x + '</b>' : '0'; }], ['qty', 'Pcs'], ['amount', 'Amount', function (x) { return inr(x); }]]) : '<p class="muted">Koi data nahi.</p>') + '</div>';
+    Array.prototype.forEach.call(B.querySelectorAll('[data-opf]'), function (a) { a.onclick = function () { ooQ({ t: '', pf: a.dataset.opf }); }; });
+    $('oo_x').onclick = function () { ooExport(base(), N); };
+  } else if (tab === 'age') {
+    $('oo_cnt').textContent = aging.length + ' lines ' + N + ' ya zyada din se despatch nahi hui (date range ke bahar wali bhi)';
+    lazyList(B, aging, ooCard, { empty: '<div class="card center muted">Koi line ' + N + ' din se pending nahi. 👍</div>', after: ooBindCards });
+    $('oo_x').onclick = function () { ooExport(aging, N); };
+  } else vOOUpload(B, d);
+}
+function ooTemplateCsv() { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + OO_TPL_HEAD.join(',') + '\nFlipkart,B2C,01.12.2026,OD339286956489363100,,01C3096ula08i-904-M,429,0.2261,429,332,0,1,Prepaid,Buyer Name,Andhra Pradesh,517325,0,5,0,Shipped,FMPP4497950976,,Ekart,01.12.2026\nMyntra,B2C,01.12.2026,1347976-8148899-9944803,,Fb17115-B-XI,1999,0.3882,1999,1223,0,1,Normal FWD,Buyer Name,Uttar Pradesh,201307,0,5,0,Pending,,,,\n'], { type: 'text/csv' })); a.download = 'Online_Orders_Daily_Template.csv'; a.click(); }
+function vOOUpload(B, d) {
+  B.innerHTML = '<div class="card" id="oo_imp"><h3>Daily sales file upload</h3>' +
+    '<p class="small">Roz shaam ka sales data (Excel / CSV, har order line ek row) upload karein. Columns: ' + OO_TPL_HEAD.map(h).join(', ') + '. Naam aage-peeche space / chhote-bade akshar chalega. Courier + Despatch Date column ho to wahi use hote hain (warna courier tracking se guess, despatch date = invoice date). Pending / unshipped lines bhi daalein. <a href="Online_Orders_Daily_Template.xlsx" download>⬇ XLSX template</a> · <a href="javascript:void 0" id="oo_tpl">⬇ CSV template</a></p>' +
+    '<p class="small muted">Match: Platform + Order Id + SKU. Naya = nayi line, purani = sirf badla hua update (khali cell purani value nahi mitata). Status ka har badlaav history mein date + file naam ke saath. Same file dobara = koi change nahi. Kuch bhi delete nahi hota. File ka status peeche nahi jaata (Delivered ke baad Shipped); zarurat ho to line kholkar manual badlein.</p>' +
+    '<div class="grid2"><div><label>Data kis din ka hai</label><input type="date" id="oo_dd" value="' + h(d.today) + '" max="' + h(d.today) + '"></div><div><label>CSV ya XLSX file</label><input type="file" id="oo_file" accept=".csv,.xlsx,.xls"></div></div><div id="oo_prev"></div></div>' +
+    '<div class="card"><h3>Pichhle uploads</h3>' + ((d.uploads || []).length ? table(d.uploads, [['at', 'Kab', function (x) { return tm(x); }], ['data_date', 'Data date', function (x) { return h(dmy(x)); }], ['file_name', 'File'], ['rows', 'Rows'], ['new_lines', 'Naye'], ['updated_lines', 'Update'], ['status_changes', 'Status badle'], ['error_rows', 'Error'], ['by_name', 'Kisne']]) : '<p class="muted small">Abhi tak koi upload nahi.</p>') + '</div>';
+  $('oo_tpl').onclick = ooTemplateCsv;
+  $('oo_file').onchange = function () {
+    var file = this.files[0]; if (!file) return;
+    $('oo_prev').innerHTML = '<p class="muted">File padh rahe hain...</p>';
+    readFile(file).then(function (rows) {
+      rows = rows.filter(function (r) { return Object.keys(r).some(function (k) { return String(r[k]).trim() !== ''; }); });
+      if (!rows.length) throw new Error('File khali hai.');
+      var headers = Object.keys(rows[0]), dd = val('oo_dd') || d.today;
+      return call('ooImportPreview', { rows: rows, headers: headers, date: dd }).then(function (pv) { ooPreview(pv, rows, headers, file.name, dd); });
+    }).catch(function (e) { $('oo_prev').innerHTML = ''; ooFail(e); });
+  };
+}
+var OO_F_LBL = { sale_type: 'Sale type', invoice_date: 'Invoice date', fusion_vch_no: 'Fusion vch', mrp: 'MRP', discount_pct: 'Dis%', selling_price: 'SP', invoice_amount: 'Amount', shipping_charges: 'Shipping', qty: 'Qty', payment_mode: 'Payment', buyer_name: 'Buyer', state: 'State', pin: 'PIN', cgst: 'CGST', igst: 'IGST', sgst: 'SGST', packet_id: 'Packet', tracking_id: 'Tracking', courier: 'Courier', despatch_date: 'Despatch date', delivered_date: 'Delivered date' };
+function ooPreview(pv, rows, headers, fileName, dd) {
+  var c = pv.counts, el = $('oo_prev'), ACT = { new: ['Naya', 'st-packed'], update: ['Update', 'st-billed'], same: ['Same', ''], error: ['Error', 'st-hold'], dup: ['Dobara', 'st-cancelled'] };
+  var fl = {}; (pv.fields || []).forEach(function (f) { fl[f[0]] = f[1]; });
+  var mapped = Object.keys(pv.map || {}).map(function (k) { return (fl[k] || k) + ' ← "' + String(pv.map[k]).trim() + '"'; }).join(', ');
+  var unmapped = headers.filter(function (x) { return !Object.keys(pv.map || {}).some(function (k) { return pv.map[k] === x; }); });
+  var show = pv.rows.filter(function (r) { return r.action !== 'same' || r.warnings.length; });
+  el.innerHTML = '<h3 style="margin-top:12px">Preview: ' + h(fileName) + ' · data ' + h(dmy(dd)) + '</h3><div class="grid4"><div class="kpi"><b style="color:var(--good)">' + c.new + '</b><span>Nayi lines</span></div><div class="kpi"><b style="color:#1b4f8a">' + c.update + '</b><span>Update (' + c.status_changes + ' status badle)</span></div><div class="kpi"><b>' + c.same + '</b><span>Same (koi change nahi)</span></div><div class="kpi"><b class="' + (c.error ? 'short' : '') + '">' + c.error + '</b><span>Error (save nahi honge)</span></div></div>' +
+    (c.dup ? '<p class="small" style="color:#8a5a00">⚠ ' + c.dup + ' rows file mein dobara thi (same Platform + Order + SKU): same row skip, alag row ki qty / amount jodi.</p>' : '') +
+    (pv.missing && pv.missing.length ? '<p class="short">Zaroori column nahi mila: ' + h(pv.missing.join(', ')) + '</p>' : '') +
+    '<p class="small muted">Columns: ' + h(mapped || '-') + (unmapped.length ? ' · Ignore: ' + h(unmapped.join(', ')) : '') + '</p><div id="oo_prows"></div>' +
+    '<button class="primary big" id="oo_save" style="margin-top:10px"' + (c.new + c.update ? '' : ' disabled') + '>' + (c.new + c.update ? 'Save: ' + c.new + ' naye + ' + c.update + ' update' + (c.error ? ' (' + c.error + ' error rows chhod kar)' : '') : 'Koi change nahi, save ki zarurat nahi') + '</button>';
+  var cols = [['row', 'Row'], ['action', 'Kya hoga', function (x) { return '<span class="pill ' + ACT[x][1] + '" style="white-space:nowrap">' + ACT[x][0] + '</span>'; }], ['platform', 'Platform'], ['platform_order_id', 'Order Id', function (x, r) { return '<b>' + h(x) + '</b><div class="small muted">' + h(r.sku || '') + '</div>'; }], ['changes', 'Details', function (x, r) {
+    var bits = [];
+    if (r.errors.length) bits.push('<span class="short">' + r.errors.map(h).join('<br>') + '</span>');
+    if (r.action === 'new') bits.push(ooPill(r.status_to) + (r.raw_status ? ' ' + h(r.raw_status) : '') + (r.qty != null ? ' · qty ' + h(r.qty) : '') + (r.tracking_id ? ' · ' + h(r.tracking_id) : '') + (r.invoice_date ? ' · ' + h(dmy(r.invoice_date)) : ''));
+    if (r.status_to && r.action === 'update') bits.push('Status: ' + ooPill(r.status_from) + (r.raw_from ? ' <s class="muted">' + h(r.raw_from) + '</s>' : '') + ' → ' + ooPill(r.status_to) + ' <b>' + h(r.raw_status || '') + '</b>');
+    if (r.changes && r.changes.length) bits.push(r.changes.map(function (ch) { return (OO_F_LBL[ch.field] || ch.field) + ': <s class="muted">' + h(ch.from === '' ? '-' : ch.from) + '</s> → <b>' + h(ch.to) + '</b>'; }).join('<br>'));
+    if (r.action === 'same' && !r.warnings.length) bits.push('<span class="muted">Koi change nahi</span>');
+    if (r.warnings.length) bits.push('<span class="small" style="color:#8a5a00">⚠ ' + r.warnings.map(h).join('; ') + '</span>');
+    return bits.join('<br>');
+  }]];
+  var PR = $('oo_prows'), CH = 60, shownN = 0;
+  function more() { shownN = Math.min(show.length, shownN + CH); PR.innerHTML = (show.length ? table(show.slice(0, shownN), cols) : '<p class="muted small">Sab rows same hain.</p>') + (shownN < show.length ? '<button type="button" class="big" id="oo_pmore">Aur rows dikhayein (' + (show.length - shownN) + ' baaki)</button>' : ''); if ($('oo_pmore')) $('oo_pmore').onclick = more; }
+  more();
+  $('oo_save').onclick = function () {
+    if (!confirm(c.new + ' nayi lines aur ' + c.update + ' update save karein?' + (c.error ? ' ' + c.error + ' error rows save nahi hongi.' : ''))) return;
+    var b = this; b.disabled = true;
+    call('ooImport', { rows: rows, headers: headers, file_name: fileName, date: dd }).then(function (r) {
+      toast(r.saved ? 'Saved: ' + r.counts.new + ' naye, ' + r.counts.update + ' update, ' + r.counts.status_changes + ' status badle' + (r.counts.error ? ', ' + r.counts.error + ' error skip' : '') : (r.note || 'Koi change nahi'));
+      ooQ({ t: '' });
+    }).catch(function (e) { b.disabled = false; ooFail(e); });
+  };
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function ooLineSheet(id) {
+  var d = sheet('<div id="ools" class="muted">Load ho raha hai...</div>');
+  call('ooGet', { id: id }).then(function (r) {
+    var l = r.line, F = [['Platform', l.platform], ['Order Id', l.platform_order_id], ['SKU', l.sku], ['Qty', l.qty], ['Invoice date', dmy(l.invoice_date || '')], ['Fusion vch no', l.fusion_vch_no], ['MRP', l.mrp], ['Dis%', l.discount_pct != null ? Math.round(l.discount_pct * 1000) / 10 + '%' : ''], ['Selling price', l.selling_price], ['Invoice amount', l.invoice_amount != null ? inr(l.invoice_amount) : ''], ['Shipping', l.shipping_charges], ['GST (C / I / S)', [l.cgst, l.igst, l.sgst].map(function (x) { return x == null ? '-' : x; }).join(' / ')], ['Payment', l.payment_mode], ['Buyer', l.buyer_name], ['State / PIN', (l.state || '') + ' ' + (l.pin || '')], ['Sale type', l.sale_type], ['Pehli baar', dmy(l.first_seen || '')], ['Last update', (l.last_source || '') + (l.updated_at ? ' · ' + tm(l.updated_at) : '')]];
+    var log = (r.log || []).slice().reverse();
+    $('ools').outerHTML = '<h3>' + h(l.platform) + ' · ' + h(l.platform_order_id) + ' ' + ooPill(l.status) + '</h3><p class="small">' + h(l.raw_status || '') + (l.status_date ? ' · ' + h(dmy(l.status_date)) : '') + ' · ' + ooAgeTxt(l) + '</p>' +
+      '<div class="tw"><table>' + F.filter(function (x) { return x[1] !== '' && x[1] != null; }).map(function (x) { return '<tr><th style="text-align:left">' + x[0] + '</th><td>' + h(x[1]) + '</td></tr>'; }).join('') + '</table></div>' +
+      ((r.order_lines || []).length ? '<p class="small">Isi order ki aur lines: ' + r.order_lines.map(function (o) { return h(o.sku || '-') + ' × ' + h(o.qty) + ' ' + ooPill(o.status); }).join(', ') + '</p>' : '') +
+      '<h3 style="margin-top:12px">Manual update</h3><div class="grid2">' +
+      '<div><label>Status</label><select id="ou_st">' + OO_ORDER.map(function (b) { return '<option value="' + b + '"' + (b === l.status ? ' selected' : '') + '>' + OO_LBL[b] + '</option>'; }).join('') + '</select></div>' +
+      '<div><label>Marketplace status (text)</label><input id="ou_raw" value="' + h(l.raw_status || '') + '" placeholder="In Transit / RTO..."></div>' +
+      '<div><label>Status date</label><input type="date" id="ou_sd" value="' + h(today()) + '" max="' + h(today()) + '"></div>' +
+      '<div><label>Tracking ID</label><input id="ou_trk" value="' + h(l.tracking_id || '') + '"></div>' +
+      '<div><label>Courier</label><input id="ou_cr" value="' + h(l.courier || '') + '" placeholder="Delhivery / Ekart..."></div>' +
+      '<div><label>Packet ID</label><input id="ou_pk" value="' + h(l.packet_id || '') + '"></div>' +
+      '<div><label>Despatch date</label><input type="date" id="ou_dd" value="' + h(l.despatch_date || '') + '"></div>' +
+      '<div><label>Delivered date</label><input type="date" id="ou_dl" value="' + h(l.delivered_date || '') + '"></div></div>' +
+      '<label>Note (kyun badla)</label><input id="ou_note" value="" placeholder="' + h(l.manual_note || 'jaise: customer ne mana kiya') + '">' +
+      '<button class="primary big" id="ou_save" style="margin-top:10px">Update save karein</button>' +
+      '<h3 style="margin-top:14px">History (' + log.length + ')</h3>' + (log.length ? table(log, [['at', 'Kab', function (x, row) { return tm(x) + (row.status_date ? '<div class="small muted">date ' + h(dmy(row.status_date)) + '</div>' : ''); }], ['field', 'Kya', function (x) { return h(x === 'status' ? 'Status' : (OO_F_LBL[x] || (x === 'manual_note' ? 'Note' : x))); }], ['to_value', 'Badlaav', function (x, row) { return (row.from_value ? '<s class="muted">' + h(row.from_value) + '</s> → ' : '') + '<b>' + h(x) + '</b>' + (row.note ? '<div class="small muted">' + h(row.note) + '</div>' : ''); }], ['source', 'Source', function (x, row) { return h(x) + '<div class="small muted">' + h(row.by_name || '') + '</div>'; }]]) : '<p class="muted small">Koi history nahi.</p>');
+    $('ou_st').onchange = function () { $('ou_raw').value = val('ou_st') === l.status ? (l.raw_status || '') : ''; };
+    $('ou_save').onclick = function () {
+      var b = this, body = { id: l.id, status: val('ou_st'), raw_status: val('ou_raw'), status_date: val('ou_sd'), tracking_id: val('ou_trk'), courier: val('ou_cr'), packet_id: val('ou_pk'), despatch_date: val('ou_dd'), delivered_date: val('ou_dl'), note: val('ou_note') };
+      b.disabled = true;
+      call('ooUpdate', body).then(function (x) { toast(x.changed ? 'Update save: ' + x.changed + ' badlaav' : 'Koi change nahi tha'); d.remove(); if (x.changed) route(); }).catch(function (e) { b.disabled = false; ooFail(e); });
+    };
+  }).catch(function (e) { d.remove(); ooFail(e); });
+}
+
 // non-admin logout: long-press title
 $('title').addEventListener('click', function () { if (S.user && confirm('Logout karein?')) signOut(); });
 bindOrderCardClicks();
