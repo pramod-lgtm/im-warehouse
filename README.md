@@ -123,3 +123,12 @@ Admin, warehouse manager, office coordinator and dispatch: More (or the tab bar 
 Older backend: the tab opens with a deploy message (paste Code_v50_return_pickups, then Manage deployments > pencil > New version). New tabs Return_Pickups and Return_Pickup_Log are created on first use; existing tabs are not changed and rows are never deleted.
 
 Frontend sw **im-warehouse-v52**. Backend `/workspace/im-warehouse/returnpickups-v50/Code_v50_return_pickups.txt` (built on Code_v49 + Code_return_pickups.gs).
+
+## v55: Cancel at order stage (needs backend Code_v53)
+Delete buttons are gone for every role, including admin (order page, Merge tab trash, Duplicates "Delete duplicate"). Use Cancel instead. Old deleted orders stay in Delete log and can still be restored. Merge / Cancel as duplicate are unchanged.
+
+Cancel is allowed at new, punched, allocated, picked, checked, billed and packed (before despatch / deliver). Reason is a dropdown plus note (Dealer ne mana kiya, Duplicate order, Wrong order / galat order, Stock nahi, Other). Who and when are recorded; the order leaves active queues and dashboard counts and appears under a Cancelled chip (Meri queue and Store orders; Sab orders already had a Cancel filter). Linked invoices are never unlinked: non-admin is blocked if an invoice is linked, admin may cancel and the invoice stays. Hold is released. Pending leftover for that order leaves the Pending tab until Reopen. Admin-only Reopen (undo cancel) restores the previous stage.
+
+Roles: admin, warehouse manager, office coordinator. Feature flag `order_cancel`. Older backend: Delete stays hidden and a deploy message asks for Code_v53 (Manage deployments, pencil, New version). The old W-order Cancel prompt still works when the flag is missing.
+
+Frontend sw **im-warehouse-v55**. Backend `/workspace/im-warehouse/cancel-v53/Code_v53.txt`.

@@ -169,7 +169,7 @@ function csv(rows, name) {
 function sheet(html) { var d = document.createElement('div'); d.className = 'sheet'; d.innerHTML = '<div>' + html + '<button class="big" data-close style="margin-top:10px">Band karein</button></div>'; d.addEventListener('click', function (e) { if (e.target === d || e.target.hasAttribute('data-close')) d.remove(); }); document.body.appendChild(d); return d; }
 
 // ---------------- v41 speed layer: local cache (stale-while-revalidate), one batched round trip per screen, lazy lists
-var READ_ACTIONS = { rpList: 1, ooData: 1, ooGet: 1, ooImportPreview: 1, previewBills: 1, rpGet: 1, rpPhoto: 1, poData: 1, poGet: 1, supplierImportPreview: 1, archiveSearch: 1, archivePreview: 1, storeOrders: 1, masters: 1, me: 1, orders: 1, order: 1, dupList: 1, pendingLeft: 1, billedOrders: 1, dealerPending: 1, dealers: 1, dashboard: 1, clusters: 1, holdList: 1, purchaseList: 1, unmatchedBills: 1, routesList: 1, kalDelivery: 1, vanLogList: 1, unmappedDealers: 1, exportOrders: 1, performance: 1, fulfilment: 1, users: 1, staffList: 1, mergeData: 1, mergeOrdersOf: 1, deleteLog: 1, batch: 1, ping: 1, logout: 1 };
+var READ_ACTIONS = { rpList: 1, ooData: 1, ooGet: 1, ooImportPreview: 1, previewBills: 1, rpGet: 1, rpPhoto: 1, cancelledOrders: 1, poData: 1, poGet: 1, supplierImportPreview: 1, archiveSearch: 1, archivePreview: 1, storeOrders: 1, masters: 1, me: 1, orders: 1, order: 1, dupList: 1, pendingLeft: 1, billedOrders: 1, dealerPending: 1, dealers: 1, dashboard: 1, clusters: 1, holdList: 1, purchaseList: 1, unmatchedBills: 1, routesList: 1, kalDelivery: 1, vanLogList: 1, unmappedDealers: 1, exportOrders: 1, performance: 1, fulfilment: 1, users: 1, staffList: 1, mergeData: 1, mergeOrdersOf: 1, deleteLog: 1, batch: 1, ping: 1, logout: 1 };
 var CACHE_MAX_CHARS = 1800000;
 function cachePrefix() { return 'imw_c:' + ((S.user && S.user.id) || 0) + ':'; }
 function cacheGet(key) { try { var s = LS.getItem(cachePrefix() + key); return s ? { s: s, v: JSON.parse(s) } : null; } catch (e) { return null; } }
@@ -832,7 +832,7 @@ function vQueue(v) {
   var br0 = billedQRange(bk, bd1, bd2);
   /* v41: one batched round trip (was 6 calls + masters before them), shown from the phone cache first, refreshed in the background. */
   var reqs = [{ a: 'orders', d: {} }, can('view') ? { a: 'dupList', d: {} } : null, { a: 'pendingLeft', d: {} }, hq.d ? { a: 'dealerPending', d: { dealer_name: hq.d, dealer_src_id: hq.src || '' } } : null,
-    { a: 'billedOrders', d: { ready: 1, from: br0[0], to: br0[1] } }, { a: 'billedOrders', d: { delivered: 1, from: br0[0], to: br0[1] } }];
+    { a: 'billedOrders', d: { ready: 1, from: br0[0], to: br0[1] } }, { a: 'billedOrders', d: { delivered: 1, from: br0[0], to: br0[1] } }, { a: 'cancelledOrders', d: { days: 60 } }];
   function pick(r, i) {
     if (!r) return null;
     if (i === 0) { if (!r.ok) throw new Error(r.error); return r.data; }
@@ -842,7 +842,8 @@ function vQueue(v) {
   loadViewData('q:' + role() + ':' + (hq.d || '') + ':' + (hq.src || '') + ':' + br0.join(','), reqs, function (res, mode) {
     var rs = res.map(pick);
     if (mode === 'refresh' && S.qdq != null && !hq.d) hq.d = S.qdq;
-    var raw = (rs[0] || []).filter(function (o) { return !isStore(o); }), dupPairs = rs[1], left = rs[2], dealerPend = rs[3], billed = rs[4] || { orders: [], count: 0 }, delivered = rs[5] || { orders: [], count: 0 };
+    var raw = (rs[0] || []).filter(function (o) { return !isStore(o); }), dupPairs = rs[1], left = rs[2], dealerPend = rs[3], billed = rs[4] || { orders: [], count: 0 }, delivered = rs[5] || { orders: [], count: 0 }, cancelled = rs[6] || { orders: [], count: 0 };
+    if (cancelled.error) cancelled = { orders: [], count: 0, needDeploy: 1 };
     if (left && left.orders) {
       var leftOnly = left.orders.filter(function (o) { return !isStore(o); });
       left = { orders: leftOnly, count: leftOnly.length, remaining: leftOnly.reduce(function (a, o) { return a + (Number(o.pending_qty) || 0); }, 0), erp_only: (left.erp_only || []).filter(function (o) { return !isStore(o); }) };
@@ -853,7 +854,7 @@ function vQueue(v) {
     if (qs === 'billed') { qs = 'ready'; LS.setItem('imw_qs', qs); }
     var opts = [['', 'Sab dates'], ['today', 'Aaj'], ['yday', 'Kal'], ['week', 'Is hafte'], ['month', 'Is mahine'], ['date', 'Ek date'], ['range', 'From - To']];
     var billedOpts = [['last7', 'Last 7 days'], ['today', 'Aaj'], ['yday', 'Kal'], ['month', 'Is mahine'], ['date', 'Ek date'], ['range', 'From - To']];
-    var stageOpts = [['', 'Sab'], ['punching', 'Punching'], ['allocate', 'Allocate'], ['picking', 'Picking'], ['checking', 'Checking'], ['billing', 'Billing'], ['packing', 'Packing'], ['ready', 'Ready for despatch'], ['delivered', 'Delivered'], ['hold', 'HOLD'], ['dup', '⚠ Duplicates'], ['pending_bill', 'Pending for billing'], ['pending_left', 'Pending leftover']];
+    var stageOpts = [['', 'Sab'], ['punching', 'Punching'], ['allocate', 'Allocate'], ['picking', 'Picking'], ['checking', 'Checking'], ['billing', 'Billing'], ['packing', 'Packing'], ['ready', 'Ready for despatch'], ['delivered', 'Delivered'], ['hold', 'HOLD'], ['dup', '⚠ Duplicates'], ['pending_bill', 'Pending for billing'], ['pending_left', 'Pending leftover'], ['cancelled', 'Cancelled']];
 
     v.innerHTML = '<div class="row"><h2>Meri queue (<span id="qn">' + list.length + '</span>)</h2>' + syncBtn() + '</div><p class="small muted">Last sync: ' + tm(S.m.last_sync) + '</p>' +
       '<div class="row"><select id="qf"></select>' +
@@ -991,6 +992,7 @@ function vQueue(v) {
         else if (s[0] === 'pending_left') n = (dq ? leftList.filter(function (o) { return qDealerOk(o, dq); }) : leftList).length;
         else if (s[0] === 'ready') n = billedShown().length;
         else if (s[0] === 'delivered') n = deliveredShown().length;
+        else if (s[0] === 'cancelled') n = ((cancelled.orders || []).filter(function (o) { return qDealerOk(o, dq); })).length;
         else n = mid.filter(function (o) { return qStageOk(o, s[0]); }).length;
         return '<button type="button" class="sm' + (qs === s[0] ? ' primary' : ((s[0] === 'dup' || s[0] === 'pending_left') && n ? ' danger' : '')) + '" data-qs="' + s[0] + '">' + s[1] + ' (' + n + ')</button>';
       }).join('');
@@ -1002,6 +1004,14 @@ function vQueue(v) {
       if (dq && qs !== 'billed') bits.push('dealer "' + h(dq) + '"');
       if (qs === 'ready') { drawBilled(); return; }
       if (qs === 'delivered') { drawDelivered(); return; }
+      if (qs === 'cancelled') {
+        var lo = (cancelled.orders || []).filter(function (o) { return qDealerOk(o, dq); });
+        $('qn').textContent = lo.length;
+        $('qsum').innerHTML = (cancelled.needDeploy ? 'Server update baaki hai — Cancelled list ke liye Code_v53 deploy karein.' : '<b>' + lo.length + '</b> cancelled orders (last 60 din). Queue mein nahi aate, search yahan se.') + (lo.length ? ' <button type="button" class="sm" id="cnex">CSV</button>' : '');
+        lazyList($('qlst'), lo, function (o) { return card(o); }, { empty: '<div class="card center muted">' + (cancelled.needDeploy ? 'Cancelled list server update ke baad chalegi.' : 'Koi cancelled order nahi.') + '</div>' });
+        if ($('cnex')) $('cnex').onclick = function () { csv(lo, 'cancelled-orders'); };
+        return;
+      }
       if (qs === 'dup') {
         var oc = shownDups.reduce(function (a, g) { return a + g.orders.length; }, 0);
         $('qn').textContent = shownDups.length + (r || dq || qs ? ' / ' + list.length : '');
@@ -1160,9 +1170,6 @@ function dupGroupCardsHtml(groups, withActions) {
         acts = openOs.map(function (o) {
           return billedOs.map(function (b) { return '<button class="sm primary" data-c="' + i + '" data-open="' + o.id + '" data-billed="' + b.id + '">Cancel as duplicate of ' + h(onoBilled(b)) + '</button>'; }).join(' ');
         }).join(' ');
-        if (isAdmin()) acts += openOs.map(function (o) {
-          return '<button class="sm danger" data-del="' + i + '" data-open="' + o.id + '" data-billed="' + billedOs[0].id + '">Delete duplicate ' + h(ono(o)) + '</button>';
-        }).join(' ');
         acts += '<button class="sm" data-n="' + i + '">Not duplicate</button>';
       } else {
         acts = '<button class="sm primary" data-m="' + i + '">Merge selected</button><button class="sm" data-n="' + i + '">Not duplicate</button>';
@@ -1195,6 +1202,7 @@ function bindDupGroupActions(root, groups, onDone) {
   });
   Array.prototype.forEach.call(root.querySelectorAll('[data-del]'), function (b) {
     b.onclick = function () {
+      return toast('Duplicate order delete band ho gaya. Cancel as duplicate use karein.', 'err');
       if (!isAdmin()) return toast('Sirf admin delete kar sakta hai', 'err');
       var openId = Number(b.getAttribute('data-open')), billedId = Number(b.getAttribute('data-billed'));
       var g = groups[b.dataset.del], open = g.orders.filter(function (o) { return Number(o.id) === openId; })[0], billed = g.orders.filter(function (o) { return Number(o.id) === billedId; })[0];
@@ -1218,8 +1226,8 @@ function dupCard(o, others) {
     others.map(function (x) {
       var billedOther = isDupBilled(x), act = '';
       if (!meBilled && !billedOther) act = '<button class="sm primary dupm" data-id="' + x.id + '">Merge</button>';
-      else if (meBilled && !billedOther) act = '<button class="sm primary dupc" data-open="' + x.id + '" data-billed="' + o.id + '">Cancel as duplicate of ' + h(onoBilled(o)) + '</button>' + (isAdmin() ? '<button class="sm danger dupdel" data-open="' + x.id + '" data-billed="' + o.id + '">Delete duplicate ' + h(ono(x)) + '</button>' : '');
-      else if (!meBilled && billedOther) act = '<button class="sm primary dupc" data-open="' + o.id + '" data-billed="' + x.id + '">Cancel as duplicate of ' + h(onoBilled(x)) + '</button>' + (isAdmin() ? '<button class="sm danger dupdel" data-open="' + o.id + '" data-billed="' + x.id + '">Delete duplicate ' + h(ono(o)) + '</button>' : '');
+      else if (meBilled && !billedOther) act = '<button class="sm primary dupc" data-open="' + x.id + '" data-billed="' + o.id + '">Cancel as duplicate of ' + h(onoBilled(o)) + '</button>';
+      else if (!meBilled && billedOther) act = '<button class="sm primary dupc" data-open="' + o.id + '" data-billed="' + x.id + '">Cancel as duplicate of ' + h(onoBilled(x)) + '</button>';
       return '<div class="chk"><a href="#/o/' + x.id + '">' + trk(x) + h(ono(x)) + '</a><span class="small">' + h(srcOf(x)) + ' • ' + h(dmy(x.order_date)) + ' • ' + dupLine(x) + ' • ' + h(stageLbl(x.stage)) + (x.invoice_no ? ' • Inv ' + h(x.invoice_no) : '') + '</span>' + act + '<button class="sm dupn" data-id="' + x.id + '">Not duplicate</button></div>';
     }).join('') +
     (!meBilled && others.filter(function (x) { return !isDupBilled(x); }).length ? '<div class="row"><button class="sm primary" id="dma">Merge selected (2+)</button></div>' : '') + '</div>';
@@ -1261,6 +1269,7 @@ function bindDup(v, o, others) {
   });
   Array.prototype.forEach.call(document.querySelectorAll('.dupdel'), function (btn) {
     btn.onclick = function () {
+      return toast('Duplicate order delete band ho gaya. Cancel as duplicate use karein.', 'err');
       if (!isAdmin()) return toast('Sirf admin delete kar sakta hai', 'err');
       var openId = Number(btn.getAttribute('data-open')), billedId = Number(btn.getAttribute('data-billed'));
       var open = Number(o.id) === openId ? o : (others || []).filter(function (y) { return Number(y.id) === openId; })[0];
@@ -1526,8 +1535,9 @@ function vOrder(v, id) {
     v.innerHTML = '<div class="card"><div class="row"><h2>' + trk(o) + h(ono(o)) + ' <a href="' + dealerHref(o) + '" style="color:inherit">' + h(o.dealer_name) + '</a></h2><span class="pills">' + pill(o) + badges(o) + '</span></div><div class="small muted">Zone ' + h(o.zone || '-') + ' • ' + h(o.area || 'area ?') + ' • ' + h(o.route || '-') + (o.beat_day ? ' • beat ' + h(o.beat_day) : '') + (o.lat !== '' ? ' • <a target="_blank" href="https://www.google.com/maps?q=' + o.lat + ',' + o.lng + '">map</a>' : '') + '</div>' + '<div class="small" style="margin-top:4px">' + slaBadge(o, true) + (can('recvtime') && o.sla && !o.sla.billed && o.stage !== 'cancelled' ? '<button class="sm" id="rte" style="margin-top:6px">⏱ Order aaya time badlein</button>' : '') + '</div>' + (o.remarks ? '<div class="small">Remark: ' + h(o.remarks) + '</div>' : '') +
       '<div class="small muted">Source: ' + h(srcOf(o)) + (o.taken_by ? ' • liya: ' + h(o.taken_by) : '') + (o.salesman ? ' • salesman: ' + h(o.salesman) : '') + (o.expected_date ? ' • expected dispatch ' + h(dmy(o.expected_date)) : '') + (o.edited_at ? ' • edited ' + tm(o.edited_at) + ' ' + h(o.edited_by) : '') + '</div>' +
       (o.stage === 'cancelled' ? '<div class="short">Cancel: ' + h(o.cancel_reason) + ' (' + tm(o.cancelled_at) + ', ' + h(o.cancelled_by) + ')</div>' : '') +
-      (manEdit ? '<div class="row" style="margin-top:8px">' + (isPendingChildC(o) ? '' : '<a class="btn sm" href="#/' + (isStore(o) ? 'sq/' : '') + 'edit/' + o.id + '">✏️ Edit</a>') + '<button class="sm danger" id="cnl">Cancel order</button></div>' : '') +
-      (canMergeUi() && mergeOk(o) ? '<div class="row" style="margin-top:8px"><button class="sm danger" id="odel">🗑 Delete order</button></div>' : '') + '</div>' +
+      (manEdit ? '<div class="row" style="margin-top:8px">' + (isPendingChildC(o) ? '' : '<a class="btn sm" href="#/' + (isStore(o) ? 'sq/' : '') + 'edit/' + o.id + '">✏️ Edit</a>') + (!hasOrderCancel() ? '<button class="sm danger" id="cnl">Cancel order</button>' : '') + '</div>' : '') +
+      (hasOrderCancel() && canCancelRoleUi() && cancelOk(o) ? '<div class="row" style="margin-top:8px"><button class="sm danger" id="cnl">Cancel order</button></div>' : hasOrderCancel() && canCancelRoleUi() && o.invoice_no && o.stage !== 'cancelled' && o.stage !== 'dispatched' && o.stage !== 'delivered' && !isAdmin() ? '<p class="small muted" style="margin-top:8px">Invoice linked hai, sirf admin cancel kar sakta hai. Invoice unlink nahi hoga.</p>' : !hasOrderCancel() && canMergeUi() && mergeOk(o) ? '<p class="small muted" style="margin-top:8px">Cancel ke liye naya server (Code_v53) deploy karein. Delete option hat gaya hai.</p>' : '') +
+      (o.stage === 'cancelled' && isAdmin() && hasOrderCancel() ? '<div class="row" style="margin-top:8px"><button class="sm primary" id="reopen">Reopen (cancel undo)</button></div>' : '') + '</div>' +
       (isMgr() ? '<details class="card"><summary><b>Area / zone badlein</b></summary>' + dlists() + '<div class="grid2"><div><label>Zone</label><input id="oz" list="dl_zone" value="' + h(o.zone) + '"></div><div><label>Area</label><input id="oa" list="dl_area" value="' + h(o.area) + '"></div></div><label>Route</label><input id="or" list="dl_route" value="' + h(o.route) + '"><p class="small muted">Dealer master aur uske open orders mein bhi update hoga. Sync isse overwrite nahi karega.</p><button class="primary" id="oas">Save</button></details>' : '') + pendingChildCard(o) + dupCard(o, r.dup_orders) + (o.merged_into ? '<div class="card short">Ye order duplicate tha, <a href="#/o/' + h(o.merged_into) + '">' + h((o.merged_into_order && (o.merged_into_order.track_no || o.merged_into_order.order_no)) || '#' + o.merged_into) + '</a> mein merge hua (' + tm(o.merged_at) + ', ' + h(o.merged_by) + ')</div>' : '') + '<div class="card"><h3>Items</h3>' + lines + '</div><div class="card"><h3>Timeline</h3>' + (cyc ? '<p class="small short">Leftover cycle chal raha hai — ab ' + h(stageLbl(o.stage)) + (cyc.picker_name ? ', picker ' + h(cyc.picker_name) : '') + '. Pehli pick / bill history same rehti hai.</p>' : '') + tl + qtyEditHistory(r.log) + act + '</div>' + erpPendCard(o) + pendingExecCard(o) + waitCard(o) + planCard(o) + hold + del + nb;
     var billPhotos = {};
     if (mine && nx === 'pack') bindPackBoxInputs();
@@ -1561,8 +1571,9 @@ function vOrder(v, id) {
       }
       goStep();
     };
-    if ($('odel')) $('odel').onclick = function () { openDeleteOrder(o, 'order page', function () { go('/q'); }); };
-    if ($('cnl')) $('cnl').onclick = function () { var why = prompt('Cancel ka reason?'); if (!why) return; call('cancelOrder', { id: o.id, reason: why }).then(function () { toast('Cancel ho gaya'); vOrder(v, id); }).catch(fail); };
+    if ($('odel')) $('odel').onclick = function () { toast('Order delete band ho gaya. Cancel use karein.', 'err'); };
+    if ($('cnl')) $('cnl').onclick = function () { if (hasOrderCancel()) return openCancelOrder(o, function () { vOrder(v, id); }); var why = prompt('Cancel ka reason?'); if (!why) return; call('cancelOrder', { id: o.id, reason: why }).then(function () { toast('Cancel ho gaya'); vOrder(v, id); }).catch(fail); };
+    if ($('reopen')) $('reopen').onclick = function () { openReopenOrder(o, function () { vOrder(v, id); }); };
     if ($('oas')) $('oas').onclick = function () { call('orderArea', { id: o.id, zone: val('oz'), area: val('oa'), route: val('or') }).then(function () { S.dl = null; toast('Saved'); vOrder(v, id); }).catch(fail); };
     if (isMgr() && !S.dl) loadDealers().then(function () { var e = $('dlbox'); if (e) e.outerHTML = dlists(); }).catch(function () {});
     if ($('aqe')) $('aqe').onclick = function () { openQtyEdit(o, function () { vOrder(v, id); }); };
@@ -2067,7 +2078,7 @@ function openPageViewer(o, k, i, n) {
 function vStoreQueue(v) {
   var bk = LS.getItem('imw_sbqf') || 'last7', bd1 = LS.getItem('imw_sbqd1') || '', bd2 = LS.getItem('imw_sbqd2') || '';
   var br0 = billedQRange(bk, bd1, bd2);
-  var reqs = [{ a: 'storeOrders', d: {} }, { a: 'pendingLeft', d: { store: 1 } }, { a: 'billedOrders', d: { store: 1, ready: 1, from: br0[0], to: br0[1] } }, { a: 'billedOrders', d: { store: 1, delivered: 1, from: br0[0], to: br0[1] } }];
+  var reqs = [{ a: 'storeOrders', d: {} }, { a: 'pendingLeft', d: { store: 1 } }, { a: 'billedOrders', d: { store: 1, ready: 1, from: br0[0], to: br0[1] } }, { a: 'billedOrders', d: { store: 1, delivered: 1, from: br0[0], to: br0[1] } }, { a: 'cancelledOrders', d: { days: 60, store: 1 } }];
   loadViewData('sq:' + role() + ':' + br0.join(','), reqs, function (res) {
     var rs = res.map(function (r, i) { if (i === 0) { if (!r.ok) throw new Error(r.error); return r.data; } if (i === 1) return r.ok ? r.data : null; return r.ok ? r.data : { error: new Error(r.error), orders: [], count: 0, from: br0[0], to: br0[1] }; });
     var raw = (rs[0] || []).filter(isStore);
@@ -2079,12 +2090,13 @@ function vStoreQueue(v) {
     var list = roleKeepsBilledInQueue() ? raw : raw.filter(stillInWorkQueue);
     var billed = rs[2] || { orders: [], count: 0 };
     var delivered = rs[3] || { orders: [], count: 0 };
+    var cancelled = rs[4] || { orders: [], count: 0 }; if (cancelled.error) cancelled = { orders: [], count: 0, needDeploy: 1 };
     var k = LS.getItem('imw_sqf') || '', d1 = LS.getItem('imw_sqd1') || '', d2 = LS.getItem('imw_sqd2') || '';
     var qs = LS.getItem('imw_sqs') || '', stn = LS.getItem('imw_sqst') || '', sq = '';
     if (qs === 'billed') { qs = 'ready'; LS.setItem('imw_sqs', qs); }
     var opts = [['', 'Sab dates'], ['today', 'Aaj'], ['yday', 'Kal'], ['week', 'Is hafte'], ['month', 'Is mahine'], ['date', 'Ek date'], ['range', 'From - To']];
     var billedOpts = [['last7', 'Last 7 days'], ['today', 'Aaj'], ['yday', 'Kal'], ['month', 'Is mahine'], ['date', 'Ek date'], ['range', 'From - To']];
-    var stageOpts = [['', 'Sab'], ['new', 'Naye'], ['picking', 'Picking'], ['checking', 'Checking'], ['billing', 'Billing'], ['packing', 'Packing'], ['ready', 'Ready for despatch'], ['delivered', 'Delivered'], ['hold', 'HOLD'], ['nophoto', 'Photo baaki'], ['pending_bill', 'Pending for billing'], ['pending_left', 'Pending leftover']];
+    var stageOpts = [['', 'Sab'], ['new', 'Naye'], ['picking', 'Picking'], ['checking', 'Checking'], ['billing', 'Billing'], ['packing', 'Packing'], ['ready', 'Ready for despatch'], ['delivered', 'Delivered'], ['hold', 'HOLD'], ['nophoto', 'Photo baaki'], ['pending_bill', 'Pending for billing'], ['pending_left', 'Pending leftover'], ['cancelled', 'Cancelled']];
 
     v.innerHTML = '<div class="row"><h2>Store orders (<span id="sqn">' + list.length + '</span>)</h2>' + syncBtn() + (canNew() ? '<button class="primary" style="flex:0;white-space:nowrap" onclick="location.hash=\'#/sq/new\'">+ Store order</button>' : '') + '</div>' +
       '<p class="small muted">Sirf Karwa Marketing (Intimissi) store orders. Meri queue jaisa pick / check / bill / pack flow. Pack hone ke baad order Ready for despatch mein jaata hai, Meri queue mein nahi. Last sync: ' + tm(S.m.last_sync) + '</p>' +
@@ -2212,6 +2224,7 @@ function vStoreQueue(v) {
         if (s[0] === 'pending_left') n = leftList.length;
         else if (s[0] === 'ready') n = billedShown().length;
         else if (s[0] === 'delivered') n = deliveredShown().length;
+        else if (s[0] === 'cancelled') n = ((cancelled.orders || []).filter(function (o) { return storeMatch(o, stn, sq); })).length;
         else n = mid.filter(function (o) { return stOk(o, s[0]); }).length;
         return '<button type="button" class="sm' + (qs === s[0] ? ' primary' : ((s[0] === 'pending_left' || s[0] === 'nophoto') && n ? ' danger' : '')) + '" data-sqs="' + s[0] + '">' + s[1] + ' (' + n + ')</button>';
       }).join('');
@@ -2224,6 +2237,14 @@ function vStoreQueue(v) {
       if (sq && qs !== 'billed') bits.push('search "' + h(sq) + '"');
       if (qs === 'ready') { drawBilled(); return; }
       if (qs === 'delivered') { drawDelivered(); return; }
+      if (qs === 'cancelled') {
+        var lo = (cancelled.orders || []).filter(function (o) { return storeMatch(o, stn, sq); });
+        $('sqn').textContent = lo.length;
+        $('sqsum').innerHTML = (cancelled.needDeploy ? 'Server update baaki hai — Cancelled list ke liye Code_v53 deploy karein.' : '<b>' + lo.length + '</b> cancelled store orders (last 60 din).') + (lo.length ? ' <button type="button" class="sm" id="scnex">CSV</button>' : '');
+        $('sqlst').innerHTML = lo.length ? lo.map(scard).join('') : '<div class="card center muted">' + (cancelled.needDeploy ? 'Cancelled list server update ke baad chalegi.' : 'Koi cancelled store order nahi.') + '</div>';
+        if ($('scnex')) $('scnex').onclick = function () { csv(lo, 'cancelled-store-orders'); };
+        return;
+      }
       if (qs === 'pending_left') {
         $('sqn').textContent = leftList.length;
         $('sqsum').innerHTML = (bits.length ? bits.join(' · ') + ': ' : '') + '<b>' + leftList.length + '</b> store orders with leftover pending, <b>' + pcs(leftList.reduce(function (a, o) { return a + (Number(o.pending_qty) || 0); }, 0)) + ' baaki</b>. Pending executed se yahi order picking par wapas jaata hai.';
@@ -3179,7 +3200,42 @@ function vVanPlan(v) {
 
 // ---------------- v41 Merge tab (warehouse manager + admin): dealer not identified / one dealer under 2 names
 function canMergeUi() { return can('merge'); }
-function canDeleteUi() { return can('merge'); }
+/* v55: Cancel at order stage (admin / warehouse manager / office coordinator). Delete buttons removed. Needs backend order_cancel (Code_v53). */
+function hasOrderCancel() { return !!(S.m && S.m.features && S.m.features.order_cancel); }
+function canCancelRoleUi() { return ['admin', 'warehouse_manager', 'coordinator'].indexOf(role()) >= 0; }
+function cancelOk(o) {
+  if (!o || ['dispatched', 'delivered', 'cancelled', 'merged'].indexOf(o.stage) >= 0 || o.merged_into || o.dispatched_at || o.delivered_at) return false;
+  if (o.invoice_no && !isAdmin()) return false;
+  return true;
+}
+function openCancelOrder(o, after) {
+  if (!hasOrderCancel()) return toast('Cancel ke liye naya server (Code_v53) deploy karein: Manage deployments, pencil, New version.', 'err');
+  if (!canCancelRoleUi()) return toast('Sirf admin / warehouse manager / office coordinator cancel kar sakte hain', 'err');
+  if (o.invoice_no && !isAdmin()) return toast('Is order par invoice linked hai' + (o.invoice_no ? ' (' + o.invoice_no + ')' : '') + '. Sirf admin cancel kar sakta hai. Invoice unlink nahi hoga.', 'err');
+  if (!cancelOk(o)) return toast('Dispatch / deliver / cancel / merge ho chuka order cancel nahi ho sakta', 'err');
+  var reasons = (S.m && S.m.cancel_reasons && S.m.cancel_reasons.length) ? S.m.cancel_reasons : ['Dealer ne mana kiya', 'Duplicate order', 'Wrong order / galat order', 'Stock nahi', 'Other'];
+  var d = sheet('<h3>Cancel order: ' + h(ono(o)) + '</h3><p class="small">' + h(o.dealer_name) + ' • ' + h(dmy(o.order_date)) + ' • ' + pcs(o.pcs) + ' • ' + h(stageLbl(o.stage)) + (o.invoice_no ? ' • Inv ' + h(o.invoice_no) : '') + '</p>' +
+    '<p class="small muted">Order queue se hat jayega, Cancelled list mein rahega. Search se mil jayega. Admin baad mein Reopen (undo) kar sakta hai.' + (o.invoice_no ? ' Linked invoice unlink nahi hoga.' : '') + '</p>' +
+    '<label>Reason</label><select id="cnk">' + reasons.map(function (x) { return '<option>' + h(x) + '</option>'; }).join('') + '</select>' +
+    '<label style="margin-top:8px">Note (Other ke liye zaroori)</label><textarea id="cnn" rows="3" maxlength="200" placeholder="Jaise: dealer ne phone par mana kiya"></textarea>' +
+    '<button class="danger big" id="cngo" style="margin-top:10px">Cancel karein</button>');
+  $('cngo').onclick = function () {
+    var key = val('cnk'), note = val('cnn');
+    if (key === 'Other' && String(note).trim().length < 3) return toast('Other ke liye note likhein (kam se kam 3 akshar)', 'err');
+    if (!confirm('Pakka cancel karein: ' + ono(o) + ' (' + o.dealer_name + ')?' + (o.invoice_no ? ' Invoice ' + o.invoice_no + ' order par hi rahega.' : ''))) return;
+    this.disabled = true;
+    call('cancelOrder', { id: o.id, reason_key: key, note: note }).then(function () { d.remove(); toast(ono(o) + ' cancel ho gaya'); if (after) after(); })
+      .catch(function (e) { $('cngo').disabled = false; if (isUnknownAction(e)) return toast('Cancel ke liye naya server (Code_v53) deploy karein.', 'err'); fail(e); });
+  };
+}
+function openReopenOrder(o, after) {
+  if (!isAdmin() || !hasOrderCancel()) return toast('Sirf admin cancel undo (Reopen) kar sakta hai', 'err');
+  var prev = o.cancel_prev_stage || '';
+  if (!confirm(ono(o) + ' ko cancel undo karke wapas' + (prev ? ' ' + stageLbl(prev) : ' pehle wale stage') + ' par laayein?')) return;
+  call('reopenOrder', { id: o.id }).then(function (r) { toast('Reopen ho gaya, ab ' + stageLbl(r.stage)); if (after) after(); }).catch(fail);
+}
+
+function canDeleteUi() { return false; } /* v55: user-facing delete removed; Cancel use karein */
 /** Can this order be merged / deleted from the app? (server checks again) */
 function mergeOk(o) { return !!o && ['dispatched', 'delivered', 'cancelled', 'merged'].indexOf(o.stage) < 0 && !o.merged_into; }
 function dealerMatches(d, q) { if (!q) return true; q = q.toUpperCase(); return (String(d.name || '') + ' ' + String(d.area || '') + ' ' + (d.names || []).join(' ') + ' ' + String(d.src_id || '')).toUpperCase().indexOf(q) >= 0; }
@@ -3208,7 +3264,7 @@ function buildMergeRequest(st) {
 function deleteReasonOk(r) { return String(r || '').trim().length >= 3; }
 /** Reason sheet + confirm, then deleteOrder. Used by Merge tab and the admin order page. */
 function openDeleteOrder(o, from, after) {
-  if (!canDeleteUi()) return toast('Sirf admin / warehouse manager delete kar sakte hain', 'err');
+  if (!canDeleteUi()) return toast('Order delete band ho gaya. Cancel order use karein (order page). Purane deleted orders Delete log se restore ho sakte hain.', 'err');
   if (!mergeOk(o)) return toast('Dispatch / deliver / cancel / merge ho chuka order delete nahi ho sakta', 'err');
   var d = sheet('<h3>🗑 Order delete: ' + h(ono(o)) + '</h3><p class="small">' + h(o.dealer_name) + ' • ' + h(dmy(o.order_date)) + ' • ' + pcs(o.pcs) + ' • ' + h(stageLbl(o.stage)) + (o.invoice_no ? ' • <b class="short">Inv ' + h(o.invoice_no) + '</b>' : '') + '</p>' +
     '<p class="small muted">Order queue se hat jayega. Poora data (order, lines, kisne, kab, kyun) Delete log mein save rehta hai, admin wapas la sakta hai.</p>' +
@@ -3253,7 +3309,7 @@ function vMerge(v) {
   function ordRow(o, side) {
     return '<div class="mord"><label class="tick"><input type="checkbox" data-ck="' + o.id + '"' + (st.checked[o.id] ? ' checked' : '') + '></label><div class="mbody"><b>' + trk(o) + h(ono(o)) + '</b> ' + pill(o) + '<div class="small">' + h(dmy(o.order_date)) + ' • ' + (o.lines || []).map(function (l) { return h(l.brand) + ' ' + pcs(l.ordered_qty); }).join(' + ') + ' = <b>' + pcs(o.pcs) + '</b>' + (o.invoice_no ? ' • Inv ' + h(o.invoice_no) : '') + (Number(o.can_combine) ? '' : ' • <span class="muted">billed: sirf move</span>') + '</div>' +
       (st.combine && Number(o.can_combine) && st.checked[o.id] ? '<label class="small radio"><input type="radio" name="ckeep" value="' + o.id + '"' + (Number(st.combineKeep) === o.id ? ' checked' : '') + '> Ye order rakhein (baaki isme judenge)</label>' : '') +
-      '</div><button type="button" class="sm danger" data-del="' + o.id + '" title="Delete">🗑</button></div>';
+      '</div></div>'; /* v55: delete button removed, Cancel is on the order page */
   }
   function drawWork() {
     var keep = st.keep === 'b' ? st.b : st.a, drop = st.keep === 'b' ? st.a : st.b;
@@ -3271,7 +3327,7 @@ function vMerge(v) {
     Array.prototype.forEach.call(document.querySelectorAll('input[name=mkeep]'), function (x) { x.onchange = function () { st.keep = x.value; st.keepSet = true; var dr = st.keep === 'b' ? st.a : st.b; (dr.orders || []).forEach(function (o) { st.checked[o.id] = true; }); drawWork(); }; });
     Array.prototype.forEach.call(document.querySelectorAll('[data-ck]'), function (x) { x.onchange = function () { st.checked[Number(x.getAttribute('data-ck'))] = x.checked; drawWork(); }; });
     Array.prototype.forEach.call(document.querySelectorAll('input[name=ckeep]'), function (x) { x.onchange = function () { st.combineKeep = Number(x.value); }; });
-    Array.prototype.forEach.call(document.querySelectorAll('[data-del]'), function (b) { b.onclick = function () { var id = Number(b.getAttribute('data-del')); var o = (st.a.orders || []).concat(st.b.orders || []).filter(function (x) { return x.id === id; })[0]; if (o) openDeleteOrder(o, 'merge tab', function () { work(); }); }; });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-del]'), function (b) { b.onclick = function () { var id = Number(b.getAttribute('data-del')); var o = (st.a.orders || []).concat(st.b.orders || []).filter(function (x) { return x.id === id; })[0]; if (o) toast('Order delete band ho gaya. Cancel order use karein (order page).', 'err'); }; });
     $('mcomb').onchange = function () { st.combine = this.checked; if (st.combine && !st.combineKeep) { var first = (keep.orders || []).concat(drop.orders || []).filter(function (o) { return st.checked[o.id] && Number(o.can_combine); })[0]; if (first) st.combineKeep = first.id; } drawWork(); };
     if ($('mpcs')) $('mpcs').onchange = function () { st.addPcs = this.checked; };
     $('mnote').oninput = function () { st.note = this.value; };
