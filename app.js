@@ -511,7 +511,7 @@ function cardInner(o) {
     '<div class="small">' + slaBadge(o) + '</div><div class="small muted">' + h(dmy(o.order_date)) + ' • ' + (o.zone ? '<b>' + h(o.zone) + '</b> / ' : '') + h(o.area || 'area ?') + (o.route ? ' • ' + h(o.route) : '') + (o.beat_day ? ' • beat ' + h(o.beat_day) : '') + (o.salesman ? ' • ' + h(o.salesman) : '') + (o.taken_by ? ' • liya: ' + h(o.taken_by) : '') + (o.expected_date ? ' • exp ' + h(dmy(o.expected_date)) : '') + (o.plan_delivery_date ? ' • plan ' + h(dmy(o.plan_delivery_date)) + (o.plan_van ? ' ' + h(o.plan_van) : '') : '') + '</div>' +
     '<div class="small">' + (o.lines || []).map(function (l) { return h(l.brand) + ' ' + pcs(l.ordered_qty); }).join(' + ') + ((o.lines || []).length > 1 ? ' = <b>' + pcs(o.pcs) + '</b>' : '') +
     [['Punch', o.punch_name], ['P', o.picker_name], ['C', o.checker_name], ['B', o.biller_name], ['Pk', o.packer_name]].filter(function (x) { return x[1]; }).map(function (x) { return ' • ' + x[0] + ': ' + h(x[1]); }).join('') + (o.invoice_no ? ' • Inv ' + h(o.invoice_no) : '') + (o.vehicle || o.delivery_mode ? ' • ' + h(o.vehicle || o.delivery_mode) : '') + (formatBoxes(o) ? ' • ' + h(formatBoxes(o)) : '') + '</div>' +
-    (Number(o.hold) ? '<div class="small short">Hold: ' + h(o.hold_reason) + ' ' + h(o.hold_note) + '</div>' : '') + (o.stage === 'cancelled' ? '<div class="small short">Cancel: ' + h(o.cancel_reason) + '</div>' : '') + pendingWarnHtml(o);
+    (Number(o.hold) ? '<div class="small short">Hold: ' + h(o.hold_reason) + ' ' + h(o.hold_note) + '</div>' : '') + (o.stage === 'cancelled' ? '<div class="small short">Cancel: ' + h(o.cancel_reason) + '</div>' : '') + pendingWarnHtml(o) + erpPendHtml(o);
 }
 function card(o, sel, extra) {
   /* v41 fix: list.map(card) passes (o, index, array). Only a real true / string counts. */
@@ -845,7 +845,7 @@ function vQueue(v) {
     var raw = (rs[0] || []).filter(function (o) { return !isStore(o); }), dupPairs = rs[1], left = rs[2], dealerPend = rs[3], billed = rs[4] || { orders: [], count: 0 }, delivered = rs[5] || { orders: [], count: 0 };
     if (left && left.orders) {
       var leftOnly = left.orders.filter(function (o) { return !isStore(o); });
-      left = { orders: leftOnly, count: leftOnly.length, remaining: leftOnly.reduce(function (a, o) { return a + (Number(o.pending_qty) || 0); }, 0) };
+      left = { orders: leftOnly, count: leftOnly.length, remaining: leftOnly.reduce(function (a, o) { return a + (Number(o.pending_qty) || 0); }, 0), erp_only: (left.erp_only || []).filter(function (o) { return !isStore(o); }) };
     }
     var list = roleKeepsBilledInQueue() ? raw : raw.filter(stillInWorkQueue);
     var k = LS.getItem('imw_qf') || '', d1 = LS.getItem('imw_qd1') || '', d2 = LS.getItem('imw_qd2') || '';
@@ -1016,8 +1016,8 @@ function vQueue(v) {
         S.leftAll = (left && left.orders) || [];
         var bulk = can('pendingexec') && hasPendingChild();
         $('qsum').innerHTML = (bits.length ? bits.join(' · ') + ': ' : '') + '<b>' + lo.length + '</b> orders with leftover pending, <b>' + pcs((dq ? lo : (left && left.orders) || []).reduce(function (a, o) { return a + (Number(o.pending_qty) || 0); }, 0)) + ' baaki</b>. ' + (hasPendingChild() ? 'Dealer / lines tick karke Execute pending dabayein: har dealer ka ek naya "Pending executed" order banega. Dealer filter upar ke dealer box se.' : 'Pending executed se yahi order picking queue mein wapas jaata hai — naya order nahi.');
-        if (bulk) { $('qlst').innerHTML = lo.length ? pendingBulkHtml(lo) : '<div class="card center muted">Koi leftover pending nahi.</div>'; if (lo.length) bindPendingBulk($('qlst'), lo, function () { vQueue(v); }); return; }
-        $('qlst').innerHTML = lo.length ? lo.map(leftoverCard).join('') : '<div class="card center muted">Koi leftover pending nahi.</div>';
+        if (bulk) { $('qlst').innerHTML = (lo.length ? pendingBulkHtml(lo) : '<div class="card center muted">Koi leftover pending nahi.</div>') + erpOnlyHtml(((left && left.erp_only) || []).filter(function (o) { return qDealerOk(o, dq); })); if (lo.length) bindPendingBulk($('qlst'), lo, function () { vQueue(v); }); return; }
+        $('qlst').innerHTML = (lo.length ? lo.map(leftoverCard).join('') : '<div class="card center muted">Koi leftover pending nahi.</div>') + erpOnlyHtml(((left && left.erp_only) || []).filter(function (o) { return qDealerOk(o, dq); }));
         Array.prototype.forEach.call(v.querySelectorAll('[data-pex]'), function (b) { b.onclick = function () { var id = Number(b.getAttribute('data-pex')); var o = lo.filter(function (x) { return Number(x.id) === id; })[0]; if (o) openPendingExec(o, function () { vQueue(v); }); }; });
         return;
       }
@@ -1416,6 +1416,17 @@ function pendingCycleOf(o) {
   }
   return Number(o.pending_cycle) ? { cycle_status: o.stage, picker_name: o.picker_name, planned_qty: o.pending_qty, qty: 0 } : null;
 }
+/** v54: ERP pending (Pending rows of the ERP import, not bills) saved on the dealer's last order. */
+function erpPendHtml(o) { var l = o && o.erp_pending; if (!l || !l.length) return ''; return '<div class="small" style="color:#a15c00">⏳ ERP pending: ' + l.filter(function (r) { return Number(r.qty) > 0; }).map(function (r) { return (r.item ? h(r.item) + ' ' : '') + pcs(r.qty); }).join(', ') + '</div>'; }
+function erpPendCard(o) {
+  var l = (o && o.erp_pending) || []; if (!l.length) return '';
+  return '<div class="card" style="border-left:4px solid #e0a030"><h3>⏳ ERP pending (dealer ka baaki)</h3><p class="small muted">ERP import ki Pending rows se, is dealer ke sabse naye order par. Bill / invoice nahi hai.</p>' + l.map(function (r) { return '<div class="small" style="margin:4px 0"><b>' + (r.item ? h(r.item) : 'Total') + '</b> • ' + pcs(r.qty) + (r.as_of ? ' • ' + h(dmy(r.as_of)) : '') + '</div>'; }).join('') + '</div>';
+}
+/** v54: orders with ERP pending but no app pending (pendingLeft.erp_only). */
+function erpOnlyHtml(l) {
+  if (!l || !l.length) return '';
+  return '<h3 style="margin-top:12px">⏳ ERP pending (' + l.length + ')</h3><p class="small muted">ERP import ke Pending rows, dealer ke sabse naye order par. Total <b>' + pcs(l.reduce(function (a, o) { return a + (Number(o.erp_pending_qty) || 0); }, 0)) + '</b></p>' + l.map(function (o) { return card(o); }).join('');
+}
 function pendingExecCard(o) {
   var p = o.pending || { remaining: o.pending_qty, status: o.pending_status, lines: o.pending_lines || [] };
   var cyc = pendingCycleOf(o);
@@ -1517,7 +1528,7 @@ function vOrder(v, id) {
       (o.stage === 'cancelled' ? '<div class="short">Cancel: ' + h(o.cancel_reason) + ' (' + tm(o.cancelled_at) + ', ' + h(o.cancelled_by) + ')</div>' : '') +
       (manEdit ? '<div class="row" style="margin-top:8px">' + (isPendingChildC(o) ? '' : '<a class="btn sm" href="#/' + (isStore(o) ? 'sq/' : '') + 'edit/' + o.id + '">✏️ Edit</a>') + '<button class="sm danger" id="cnl">Cancel order</button></div>' : '') +
       (canMergeUi() && mergeOk(o) ? '<div class="row" style="margin-top:8px"><button class="sm danger" id="odel">🗑 Delete order</button></div>' : '') + '</div>' +
-      (isMgr() ? '<details class="card"><summary><b>Area / zone badlein</b></summary>' + dlists() + '<div class="grid2"><div><label>Zone</label><input id="oz" list="dl_zone" value="' + h(o.zone) + '"></div><div><label>Area</label><input id="oa" list="dl_area" value="' + h(o.area) + '"></div></div><label>Route</label><input id="or" list="dl_route" value="' + h(o.route) + '"><p class="small muted">Dealer master aur uske open orders mein bhi update hoga. Sync isse overwrite nahi karega.</p><button class="primary" id="oas">Save</button></details>' : '') + pendingChildCard(o) + dupCard(o, r.dup_orders) + (o.merged_into ? '<div class="card short">Ye order duplicate tha, <a href="#/o/' + h(o.merged_into) + '">' + h((o.merged_into_order && (o.merged_into_order.track_no || o.merged_into_order.order_no)) || '#' + o.merged_into) + '</a> mein merge hua (' + tm(o.merged_at) + ', ' + h(o.merged_by) + ')</div>' : '') + '<div class="card"><h3>Items</h3>' + lines + '</div><div class="card"><h3>Timeline</h3>' + (cyc ? '<p class="small short">Leftover cycle chal raha hai — ab ' + h(stageLbl(o.stage)) + (cyc.picker_name ? ', picker ' + h(cyc.picker_name) : '') + '. Pehli pick / bill history same rehti hai.</p>' : '') + tl + qtyEditHistory(r.log) + act + '</div>' + pendingExecCard(o) + waitCard(o) + planCard(o) + hold + del + nb;
+      (isMgr() ? '<details class="card"><summary><b>Area / zone badlein</b></summary>' + dlists() + '<div class="grid2"><div><label>Zone</label><input id="oz" list="dl_zone" value="' + h(o.zone) + '"></div><div><label>Area</label><input id="oa" list="dl_area" value="' + h(o.area) + '"></div></div><label>Route</label><input id="or" list="dl_route" value="' + h(o.route) + '"><p class="small muted">Dealer master aur uske open orders mein bhi update hoga. Sync isse overwrite nahi karega.</p><button class="primary" id="oas">Save</button></details>' : '') + pendingChildCard(o) + dupCard(o, r.dup_orders) + (o.merged_into ? '<div class="card short">Ye order duplicate tha, <a href="#/o/' + h(o.merged_into) + '">' + h((o.merged_into_order && (o.merged_into_order.track_no || o.merged_into_order.order_no)) || '#' + o.merged_into) + '</a> mein merge hua (' + tm(o.merged_at) + ', ' + h(o.merged_by) + ')</div>' : '') + '<div class="card"><h3>Items</h3>' + lines + '</div><div class="card"><h3>Timeline</h3>' + (cyc ? '<p class="small short">Leftover cycle chal raha hai — ab ' + h(stageLbl(o.stage)) + (cyc.picker_name ? ', picker ' + h(cyc.picker_name) : '') + '. Pehli pick / bill history same rehti hai.</p>' : '') + tl + qtyEditHistory(r.log) + act + '</div>' + erpPendCard(o) + pendingExecCard(o) + waitCard(o) + planCard(o) + hold + del + nb;
     var billPhotos = {};
     if (mine && nx === 'pack') bindPackBoxInputs();
     if (mine && nx === 'bill' && isStore(o)) bindPhotoInputs(billPhotos);
@@ -1648,9 +1659,9 @@ function vClusters(v) {
 }
 
 // ---------------- billing import
-var FIELDS = [['invoice_no', 'Invoice no *'], ['bill_date', 'Bill date *'], ['dealer', 'Dealer / party name *'], ['order_ref', 'Order ref (optional)'], ['qty', 'Qty'], ['value', 'Value / amount']];
-var TEMPLATE_MAP = { invoice_no: 'Invoice No', bill_date: 'Invoice Date', dealer: 'Dealer / Party Name', order_ref: 'Order Ref', qty: 'Qty', value: 'Value' };
-var GUESS = { invoice_no: /inv.*(no|num)|bill.*no|voucher|document.*no|^trx|transaction.*number/i, bill_date: /date/i, dealer: /party|customer|dealer|bill.?to|account.*name/i, order_ref: /order|ref|po/i, qty: /qty|quantity/i, value: /amount|value|total|net/i };
+var FIELDS = [['invoice_no', 'Invoice no *'], ['bill_date', 'Bill date *'], ['dealer', 'Dealer / party name *'], ['order_ref', 'Order ref (optional)'], ['qty', 'Qty'], ['value', 'Value / amount'], ['row_type', 'Type / Status (Pending likha ho to row pending)'], ['pending_qty', 'Pending qty (optional)'], ['item', 'Item / Brand (pending ke liye, optional)']];
+var TEMPLATE_MAP = { invoice_no: 'Invoice No', bill_date: 'Invoice Date', dealer: 'Dealer / Party Name', order_ref: 'Order Ref', qty: 'Qty', value: 'Value', row_type: 'Type', pending_qty: 'Pending Qty', item: 'Item' };
+var GUESS = { invoice_no: /inv.*(no|num)|bill.*no|voucher|document.*no|^trx|transaction.*number/i, bill_date: /date/i, dealer: /party|customer|dealer|bill.?to|account.*name/i, order_ref: /order|ref|po/i, qty: /^(?!.*pend).*(qty|quantity)/i, value: /amount|value|total|net/i, row_type: /^(type|status|row.?type|entry.?type|voucher.?type)$/i, pending_qty: /pend.*(qty|quantity|pcs)|^pending$/i, item: /^(item|brand|style|article|product|sku)/i };
 function loadXlsx() { if (window.XLSX) return Promise.resolve(); return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = res; s.onerror = function () { rej(new Error('XLSX reader load nahi hua. CSV try karein.')); }; document.head.appendChild(s); }); }
 function parseCsv(text) {
   var rows = [], row = [], f = '', q = false, i, ch; text = String(text).replace(/^\uFEFF/, '');
@@ -1670,7 +1681,7 @@ function readFile(file) {
 function warmXlsx() { try { var f = function () { loadXlsx().catch(function () {}); }; if (window.requestIdleCallback) requestIdleCallback(f, { timeout: 3000 }); else setTimeout(f, 800); } catch (e) {} }
 function vBills(v) {
   warmXlsx();
-  v.innerHTML = '<h2>Daily billing import (Fusion ERP)</h2><div class="card"><p class="small"><a href="Billing_Import_Template.xlsx" download>⬇ Download template (XLSX)</a> : template ke columns apne aap map ho jaate hain. EXAMPLE rows skip hoti hain.</p><label>CSV ya XLSX file</label><input type="file" id="f" accept=".csv,.xlsx,.xls"><div id="mapper"></div></div><div id="br"></div><div class="card"><div class="row"><h3>Unmatched bills</h3><button class="sm" id="rl">Refresh</button></div><div id="um"></div></div>';
+  v.innerHTML = '<h2>Daily billing import (Fusion ERP)</h2><div class="card"><p class="small"><a href="Billing_Import_Template.xlsx" download>⬇ Download template (XLSX)</a> : template ke columns apne aap map ho jaate hain. EXAMPLE rows skip hoti hain. Pending: Type column mein "Pending" likhein (Pending Qty, Item optional), wo bill nahi, dealer ke sabse naye order par pending banegi.</p><label>CSV ya XLSX file</label><input type="file" id="f" accept=".csv,.xlsx,.xls"><div id="mapper"></div></div><div id="br"></div><div class="card"><div class="row"><h3>Unmatched bills</h3><button class="sm" id="rl">Refresh</button></div><div id="um"></div></div>';
   $('f').onchange = function () {
     var file = this.files[0]; if (!file) return;
     readFile(file).then(function (rows) {
@@ -1683,8 +1694,10 @@ function vBills(v) {
       $('imp').onclick = function () {
         var map = {}; FIELDS.forEach(function (fd) { map[fd[0]] = val('m_' + fd[0]); });
         if (!map.invoice_no || !map.dealer || !map.bill_date) return toast('Invoice, date aur dealer column zaroori', 'err');
-        var bills = mapBillRows(rows, map);
-        if (hasBillFifo()) return billReview(map, bills); /* v50b: review screen first */
+        var bills = mapBillRows(rows, map), pend = mapPendingRows(rows, map);
+        if (pend.length && !hasBillPending()) { toast(pend.length + ' Pending rows skip hui (backend purana hai, Code_v52 paste karein).', 'err'); pend = []; }
+        if (!bills.length && !pend.length) return toast('Koi bill ya pending row nahi mili', 'err');
+        if (hasBillFifo()) return billReview(map, bills, pend); /* v50b: review screen first (v54: + pending rows) */
         call('importBills', { map: map, rows: bills }).then(function (r) { S.m.bill_map = map; toast('Matched ' + r.matched + ', unmatched ' + r.unmatched + ', duplicate skip ' + r.skipped_duplicates); loadUm(); }).catch(fail);
       };
     }).catch(fail);
@@ -1702,7 +1715,7 @@ function anyDate(v) {
 }
 function mapBillRows(rows, map) {
   var by = {}, out = [];
-  rows.forEach(function (r) { var inv = String(r[map.invoice_no] == null ? '' : r[map.invoice_no]).trim(); if (!inv || /^EXAMPLE/i.test(inv)) return; var b = by[inv];
+  rows.forEach(function (r) { var inv = String(r[map.invoice_no] == null ? '' : r[map.invoice_no]).trim(); if (!inv || /^EXAMPLE/i.test(inv) || isPendingRow(r, map)) return; var b = by[inv]; /* v54: pending rows are not bills */
     if (!b) { b = by[inv] = { invoice_no: inv, bill_date: anyDate(r[map.bill_date]), dealer: String(r[map.dealer] || '').trim(), order_ref: map.order_ref ? String(r[map.order_ref] || '').trim() : '', qty: 0, value: 0 }; out.push(b); }
     b.qty += map.qty ? num(r[map.qty]) : 0; b.value += map.value ? num(r[map.value]) : 0; });
   return out;
@@ -1722,26 +1735,40 @@ function loadUm() {
 /* v50b: ERP bill import review (FIFO). Needs backend bill_fifo (Code_v48b): previewBills -> 3 sections (Pakke match / Shayad / Unmapped), user edits, importBills {links}.
  * Older backend: the old one-click "Import + match". */
 function hasBillFifo() { return !!(S.m && S.m.features && S.m.features.bill_fifo); }
+function hasBillPending() { return !!(S.m && S.m.features && S.m.features.bill_pending); } /* v54: ERP pending rows (backend Code_v52) */
 var BR = null;
 function brLite(o) { return { id: o.id, track_no: o.track_no || '', dealer_name: o.dealer_name || o.store_name || '', order_date: String(o.order_date || o.created_at || '').slice(0, 10), pcs: o.picked_qty !== '' && o.picked_qty != null && Number(o.picked_qty) > 0 ? Number(o.picked_qty) : (o.ordered_qty !== '' && o.ordered_qty != null ? Number(o.ordered_qty) : ''), stage: o.stage, invoice_no: o.invoice_no || '' }; }
 function brLabel(o) { return (o.track_no || '#' + o.id) + ' ' + o.dealer_name + ' (' + dmy(o.order_date) + (o.pcs !== '' && o.pcs != null ? ', ' + o.pcs + ' pcs' : '') + (o.invoice_no ? ', Inv ' + o.invoice_no : '') + ') #' + o.id; }
 function brBillLine(b) { return '<b>' + h(b.invoice_no) + '</b> • ' + h(dmy(b.bill_date)) + ' • ' + h(b.dealer) + (Number(b.qty) ? ' • ' + pcs(b.qty) : '') + (Number(b.value) ? ' • ' + inr(b.value) : ''); }
-function brOther(inv, show) { return '<input class="br_oth" data-inv="' + h(inv) + '" list="br_dl" placeholder="Track no / dealer likh kar order chunein" style="margin-top:6px;width:100%' + (show ? '' : ';display:none') + '">'; }
+function brOther(inv, show, cls) { return '<input class="' + (cls || 'br_oth') + '" data-inv="' + h(inv) + '" list="br_dl" placeholder="Track no / dealer likh kar order chunein" style="margin-top:6px;width:100%' + (show ? '' : ';display:none') + '">'; }
 function brCands(x) { return (x.candidates || []).filter(function (c) { return BR.orders[c.order_id]; }); }
-function brCard(x, grp) {
+function brCard(x, grp, compact) {
   var b = x.bill, inv = h(b.invoice_no), cs = brCands(x), why = (x.reasons || []).join(' • ');
-  var head = '<div class="card br" data-inv="' + inv + '" data-grp="' + grp + '"><div>' + brBillLine(b) + '</div>';
+  var head = '<div class="card br" data-inv="' + inv + '" data-grp="' + grp + '"' + (x.group ? ' data-g="' + h(x.group) + '"' : '') + '><div>' + brBillLine(b) + '</div>';
   if (grp === 'obvious') {
     if (!cs.some(function (c) { return c.order_id === x.order_id; }) && BR.orders[x.order_id]) cs.unshift({ order_id: x.order_id, reasons: x.reasons });
-    return head + '<div class="small muted" style="margin:4px 0">✅ ' + h(why) + '</div><select class="br_sel" data-inv="' + inv + '" data-def="' + x.order_id + '" style="width:100%">' + cs.map(function (c) { return '<option value="' + c.order_id + '"' + (c.order_id === x.order_id ? ' selected' : '') + '>' + h(brLabel(BR.orders[c.order_id])) + (c.order_id === x.order_id ? '' : ' : ' + h((c.reasons || []).slice(0, 2).join(', '))) + '</option>'; }).join('') + '<option value="__o">Doosra order chunein...</option><option value="">Unlink (Unmapped mein rakhein)</option></select>' + brOther(b.invoice_no, false) + '</div>';
+    return head + (compact ? '' : '<div class="small muted" style="margin:4px 0">✅ ' + h(why) + '</div>') + '<select class="br_sel" data-inv="' + inv + '" data-def="' + x.order_id + '" style="width:100%;margin-top:4px">' + cs.map(function (c) { return '<option value="' + c.order_id + '"' + (c.order_id === x.order_id ? ' selected' : '') + '>' + h(brLabel(BR.orders[c.order_id])) + (c.order_id === x.order_id ? '' : ' : ' + h((c.reasons || []).slice(0, 2).join(', '))) + '</option>'; }).join('') + '<option value="__o">Doosra order chunein...</option><option value="">Unlink (Unmapped mein rakhein)</option></select>' + brOther(b.invoice_no, false) + '</div>';
   }
   if (grp === 'unsure') {
     var nm = 'br_r_' + b.invoice_no;
-    return head + '<div class="small" style="margin:4px 0;color:#a15c00">🤔 ' + h(why) + '</div>' + cs.map(function (c, i) { var o = BR.orders[c.order_id];
-      return '<label class="br_opt" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-weight:normal"><input type="radio" name="' + h(nm) + '" value="' + c.order_id + '" data-inv="' + inv + '" style="width:auto;margin-top:3px"><span><b>' + (i + 1) + '.</b> ' + h(brLabel(o)) + (c.fifo ? ' <span class="small" style="background:#e7f0ff;padding:0 4px;border-radius:4px">FIFO</span>' : '') + (c.extra ? ' <span class="small" style="background:#fff2d6;padding:0 4px;border-radius:4px">doosra invoice</span>' : '') + '<br><span class="small muted">' + h((c.reasons || []).join(' • ')) + '</span></span></label>'; }).join('')
+    return head + (compact ? '' : '<div class="small" style="margin:4px 0;color:#a15c00">🤔 ' + h(why) + '</div>') + cs.map(function (c, i) { var o = BR.orders[c.order_id];
+      return '<label class="br_opt" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-weight:normal"><input type="radio" name="' + h(nm) + '" value="' + c.order_id + '" data-inv="' + inv + '" style="width:auto;margin-top:3px"><span><b>' + (i + 1) + '.</b> ' + h(brLabel(o)) + (c.group ? ' <span class="small" style="background:#e1ecff;padding:0 4px;border-radius:4px">48h group</span>' : '') + (c.fifo ? ' <span class="small" style="background:#e7f0ff;padding:0 4px;border-radius:4px">FIFO</span>' : '') + (c.extra ? ' <span class="small" style="background:#fff2d6;padding:0 4px;border-radius:4px">doosra invoice</span>' : '') + (compact && c.group ? '' : '<br><span class="small muted">' + h((c.reasons || []).join(' • ')) + '</span>') + '</span></label>'; }).join('')
       + '<label style="display:flex;gap:8px;margin:6px 0;font-weight:normal"><input type="radio" name="' + h(nm) + '" value="__o" data-inv="' + inv + '" style="width:auto">Doosra order</label><label style="display:flex;gap:8px;margin:6px 0;font-weight:normal"><input type="radio" name="' + h(nm) + '" value="" data-inv="' + inv + '" checked style="width:auto">Koi nahi (Unmapped mein rakhein)</label>' + brOther(b.invoice_no, false) + '</div>';
   }
   return head + '<div class="small muted" style="margin:4px 0">❓ ' + h(why) + '</div>' + brOther(b.invoice_no, true) + '</div>';
+}
+/** v54: 48 h group = bills sharing x.group (one order). Shown together with a group header and one-tap edit. */
+function brGroup(mem, grp) {
+  var oid = mem[0].candidates[0].order_id, o = BR.orders[oid]; if (!o) return mem.map(function (x) { return brCard(x, grp); }).join('');
+  var r = mem[0].reasons || [];
+  return '<div class="card brg" data-g="' + h(mem[0].group) + '" data-oid="' + oid + '" style="border-left:4px solid #3b6fd4"><b>🔗 48 ghante group: ' + mem.length + ' bills, ek order</b><div class="small" style="margin:2px 0">' + h(brLabel(o)) + '</div><div class="small ' + (grp === 'obvious' ? 'muted' : '') + '" style="' + (grp === 'obvious' ? '' : 'color:#a15c00;') + 'margin-bottom:4px">' + (grp === 'obvious' ? '✅ ' : '🤔 ') + h(r.slice(0, 3).join(' • ')) + '</div>'
+    + mem.map(function (x) { return brCard(x, grp, true); }).join('')
+    + (grp === 'obvious' ? '<div class="row" style="margin-top:6px;gap:6px;align-items:center"><span class="small">Poora group:</span><select class="br_gsel" style="flex:1"><option value="' + oid + '">Is order par</option><option value="">Sab unlink</option></select></div>' : '<button class="sm br_gall" data-oid="' + oid + '" style="margin-top:6px">Sabhi bills is order par</button>') + '</div>';
+}
+function brSection(list, grp) {
+  var seen = {}, out = '';
+  list.forEach(function (x) { if (!x.group) { out += brCard(x, grp); return; } if (seen[x.group]) return; seen[x.group] = 1; out += brGroup(list.filter(function (y) { return y.group === x.group; }), grp); });
+  return out;
 }
 function brChoice(card) {
   var inv = card.dataset.inv, grp = card.dataset.grp, v = '', oth = card.querySelector('.br_oth'), how = '';
@@ -1751,37 +1778,83 @@ function brChoice(card) {
   if (v === '__o') { var t = oth.value.trim(); if (!t) return { inv: inv, id: 0 }; var id = BR.byLabel[t]; return id ? { inv: inv, id: id, how: 'manual' } : { inv: inv, id: 0, bad: 1 }; }
   return { inv: inv, id: Number(v) || 0, how: how };
 }
+/* ---- v54: Pending rows (ERP dealer pending, not bills) ---- */
+function brPendCard(x, kind, i) {
+  var r = x.row, cs = brCands(x), act = x.action, def = kind === 'matched' ? x.order_id : '';
+  var bad = { same: 'pehle se same saved', older: 'saved wala naya hai (ye purani row)', update: 'qty update hogi' + (x.existing_qty ? ' (abhi ' + x.existing_qty + ')' : ''), 'new': 'naya pending' }[act] || '';
+  return '<div class="card brp" data-pi="' + i + '" data-kind="' + kind + '"><div><b>' + h(r.dealer) + '</b>' + (r.item ? ' • ' + h(r.item) : '') + ' • <b>' + pcs(r.qty) + '</b> pending' + (r.as_of ? ' • ' + h(dmy(r.as_of)) : '') + '</div><div class="small ' + (kind === 'matched' ? 'muted' : '') + '" style="margin:4px 0;' + (kind === 'matched' ? '' : 'color:#a15c00') + '">' + (kind === 'matched' ? '⏳ ' : '🤔 ') + h((x.reasons || []).join(' • ')) + (bad ? ' • <b>' + h(bad) + '</b>' : '') + '</div>'
+    + '<select class="brp_sel" style="width:100%">' + cs.map(function (c) { return '<option value="' + c.order_id + '"' + (c.order_id === def ? ' selected' : '') + '>' + h(brLabel(BR.orders[c.order_id])) + ' : ' + h((c.reasons || []).slice(0, 2).join(', ')) + '</option>'; }).join('') + '<option value="__o">Doosra order chunein...</option><option value=""' + (def ? '' : ' selected') + '>Save mat karo (skip)</option></select>' + brOther(r.dealer + '|' + i, false, 'brp_oth') + '</div>';
+}
+function brPendChoice(card) {
+  var p = BR.pend[Number(card.dataset.pi)], s = card.querySelector('.brp_sel'), v = s.value, oth = card.querySelector('.brp_oth');
+  if (v === '__o') { var t = oth.value.trim(); if (!t) return { p: p, id: 0 }; var id = BR.byLabel[t]; return id ? { p: p, id: id } : { p: p, id: 0, bad: 1 }; }
+  return { p: p, id: Number(v) || 0 };
+}
 function brCount() {
-  var cards = document.querySelectorAll('#br .br'), nl = 0, bad = 0;
+  var cards = document.querySelectorAll('#br .br'), nl = 0, bad = 0, np = 0;
   Array.prototype.forEach.call(cards, function (c) { var ch = brChoice(c); c.querySelector('.br_oth').style.borderColor = ch.bad ? '#d33' : ''; if (ch.id) nl++; if (ch.bad) bad++; });
-  var bt = $('br_save'); if (bt) bt.textContent = 'Save: ' + nl + ' link, ' + (cards.length - nl) + ' unmapped' + (bad ? ' (' + bad + ' galat order)' : '');
+  Array.prototype.forEach.call(document.querySelectorAll('#br .brp'), function (c) { var ch = brPendChoice(c); c.querySelector('.brp_oth').style.borderColor = ch.bad ? '#d33' : ''; if (ch.id && ch.p.x.action !== 'same' && ch.p.x.action !== 'older') np++; if (ch.bad) bad++; });
+  var bt = $('br_save'); if (bt) bt.textContent = 'Save: ' + nl + ' link, ' + (cards.length - nl) + ' unmapped' + (BR.pend.length ? ', ' + np + ' pending' : '') + (bad ? ' (' + bad + ' galat order)' : '');
 }
 function brRender(r, all) {
   var host = $('br'); if (!host) return;
-  BR.orders = r.orders || {}; BR.byLabel = {};
+  BR.orders = r.orders || {}; BR.byLabel = {}; BR.pend = [];
   all.filter(function (o) { return o.stage !== 'cancelled' && o.stage !== 'merged'; }).forEach(function (o) { var l = brLite(o); if (!BR.orders[o.id]) BR.orders[o.id] = l; BR.byLabel[brLabel(BR.orders[o.id])] = o.id; });
-  var sec = function (title, sub, list, grp) { return '<h3 style="margin-top:14px">' + title + ' (' + list.length + ')</h3><p class="small muted">' + sub + '</p>' + (list.length ? list.map(function (x) { return brCard(x, grp); }).join('') : '<p class="muted small">Koi nahi.</p>'); };
-  host.innerHTML = '<div class="card"><h3>Bills match review</h3><p class="small">' + (r.obvious.length + r.unsure.length + r.unmapped.length) + ' naye bills' + (r.duplicates ? ' • ' + r.duplicates + ' pehle se import (skip)' : '') + '. Order date se FIFO: dealer ka sabse purana open order pehle. Kuch bhi badal sakte hain, phir Save dabayein.</p>'
-    + sec('✅ Pakke match (FIFO)', 'Apne aap link. Galat lage to order badlein ya Unlink karein.', r.obvious, 'obvious')
+  var sec = function (title, sub, list, grp) { return '<h3 style="margin-top:14px">' + title + ' (' + list.length + ')</h3><p class="small muted">' + sub + '</p>' + (list.length ? brSection(list, grp) : '<p class="muted small">Koi nahi.</p>'); };
+  var pp = r.pending, pendHtml = '';
+  if (pp) {
+    var pl = [];
+    ['matched', 'unsure', 'unmapped'].forEach(function (k) { (pp[k] || []).forEach(function (x) { pl.push({ x: x, kind: k }); }); });
+    BR.pend = pl.map(function (e) { return { x: e.x, kind: e.kind, row: e.x.row }; });
+    pendHtml = '<h3 style="margin-top:14px">⏳ Pending (' + pl.length + ')</h3><p class="small muted">ERP file ke Pending rows bill nahi hain. Har pending dealer ke sabse naye order par save hogi (order detail mein dikhegi). Order badal sakte hain ya skip karein.</p>' + pl.map(function (e, i) { return brPendCard(e.x, e.kind, i); }).join('');
+  }
+  host.innerHTML = '<div class="card"><h3>Bills match review</h3><p class="small">' + (r.obvious.length + r.unsure.length + r.unmapped.length) + ' naye bills' + (pp ? ', ' + BR.pend.length + ' pending rows' : '') + (r.duplicates ? ' • ' + r.duplicates + ' pehle se import (skip)' : '') + '. Order date se FIFO: dealer ka sabse purana open order pehle. Order ke 48 ghante (2 din) ke andar ek dealer ke kai bills ek hi order se jure dikhte hain. Kuch bhi badal sakte hain, phir Save dabayein.</p>'
+    + sec('✅ Pakke match (FIFO / 48h)', 'Apne aap link. Galat lage to order badlein ya Unlink karein.', r.obvious, 'obvious')
     + sec('🤔 Shayad (confirm karein)', 'Pakka nahi. Sahi order chunein, ya Unmapped chhod dein.', r.unsure, 'unsure')
     + sec('❓ Unmapped', 'Koi order nahi mila. Chahein to order likh kar link karein (billed order par doosra invoice bhi ban sakta hai), warna baad mein Unmatched list se.', r.unmapped, 'unmapped')
+    + pendHtml
     + '<datalist id="br_dl">' + Object.keys(BR.byLabel).map(function (l) { return '<option value="' + h(l) + '">'; }).join('') + '</datalist>'
     + '<div class="row" style="margin-top:12px;gap:8px"><button class="primary big" id="br_save" style="flex:1">Save</button><button class="sm" id="br_cancel">Cancel</button></div></div>';
   r.obvious.forEach(function (x) { var c = host.querySelector('.br[data-inv="' + CSS.escape(String(x.bill.invoice_no)) + '"]'); if (c) c.dataset.how = x.how || 'fifo'; });
   Array.prototype.forEach.call(host.querySelectorAll('.br_sel'), function (s) { s.onchange = function () { s.parentNode.querySelector('.br_oth').style.display = s.value === '__o' ? '' : 'none'; brCount(); }; });
+  Array.prototype.forEach.call(host.querySelectorAll('.br_gsel'), function (g) { g.onchange = function () { Array.prototype.forEach.call(g.closest('.brg').querySelectorAll('.br_sel'), function (s) { s.value = g.value; s.parentNode.querySelector('.br_oth').style.display = 'none'; }); brCount(); }; });
+  Array.prototype.forEach.call(host.querySelectorAll('.br_gall'), function (bt) { bt.onclick = function () { Array.prototype.forEach.call(bt.closest('.brg').querySelectorAll('input[type=radio]'), function (rd) { if (rd.value === bt.dataset.oid) rd.checked = true; }); brCount(); }; });
   Array.prototype.forEach.call(host.querySelectorAll('.br input[type=radio]'), function (rd) { rd.onchange = function () { rd.closest('.br').querySelector('.br_oth').style.display = rd.value === '__o' ? '' : 'none'; brCount(); }; });
-  Array.prototype.forEach.call(host.querySelectorAll('.br_oth'), function (i) { i.oninput = brCount; i.onchange = brCount; });
+  Array.prototype.forEach.call(host.querySelectorAll('.brp_sel'), function (s) { s.onchange = function () { s.parentNode.querySelector('.brp_oth').style.display = s.value === '__o' ? '' : 'none'; brCount(); }; });
+  Array.prototype.forEach.call(host.querySelectorAll('.br_oth,.brp_oth'), function (i) { i.oninput = brCount; i.onchange = brCount; });
   $('br_cancel').onclick = function () { BR = null; host.innerHTML = ''; };
   $('br_save').onclick = function () {
-    var links = [], bad = 0; Array.prototype.forEach.call(host.querySelectorAll('.br'), function (c) { var ch = brChoice(c); if (ch.bad) bad++; links.push({ invoice_no: ch.inv, order_id: ch.id || '', how: ch.how || '' }); });
-    if (bad) return toast(bad + ' bill mein order galat likha hai. List se chunein ya khali karein.', 'err');
-    call('importBills', { map: BR.map, rows: BR.rows, links: links }).then(function (x) { S.m.bill_map = BR.map; BR = null; host.innerHTML = ''; toast('Saved: ' + x.matched + ' link, ' + x.unmatched + ' unmapped' + (x.skipped_duplicates ? ', duplicate skip ' + x.skipped_duplicates : '')); loadUm(); }).catch(fail);
+    var links = [], pend = [], bad = 0;
+    Array.prototype.forEach.call(host.querySelectorAll('.br'), function (c) { var ch = brChoice(c); if (ch.bad) bad++; links.push({ invoice_no: ch.inv, order_id: ch.id || '', how: ch.how || '' }); });
+    Array.prototype.forEach.call(host.querySelectorAll('.brp'), function (c) { var ch = brPendChoice(c); if (ch.bad) bad++; if (ch.id) pend.push({ dealer: ch.p.row.dealer, item: ch.p.row.item || '', qty: ch.p.row.qty, as_of: ch.p.row.as_of || '', order_ref: ch.p.row.order_ref || '', order_id: ch.id }); });
+    if (bad) return toast(bad + ' jagah order galat likha hai. List se chunein ya khali karein.', 'err');
+    var pay = { map: BR.map, rows: BR.rows, links: links }; if (BR.pend.length) pay.pending = pend;
+    call('importBills', pay).then(function (x) { S.m.bill_map = BR.map; BR = null; host.innerHTML = ''; var pc = x.pending; toast('Saved: ' + x.matched + ' link, ' + x.unmatched + ' unmapped' + (x.skipped_duplicates ? ', duplicate skip ' + x.skipped_duplicates : '') + (pc ? ' • Pending: ' + pc['new'] + ' naya, ' + pc.update + ' update, ' + pc.same + ' same' : '')); loadUm(); }).catch(fail);
   };
   brCount(); host.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-function billReview(map, bills) {
-  BR = { map: map, rows: bills };
-  Promise.all([call('previewBills', { rows: bills }), call('orders', { all: 1 })]).then(function (r) { if (BR) brRender(r[0], r[1] || []); }).catch(fail);
+function billReview(map, bills, pend) {
+  BR = { map: map, rows: bills, pend: [] };
+  var pay = { rows: bills }; if (pend && pend.length) pay.pending = pend;
+  Promise.all([call('previewBills', pay), call('orders', { all: 1 })]).then(function (r) { if (BR) brRender(r[0], r[1] || []); }).catch(fail);
+}
+/** v54: "Pending" marker rows. Pending if the Type / Status cell says pending, or the Invoice no cell is blank / "Pending" and a Pending qty is given. Summed per dealer + item + order ref. */
+function isPendingRow(r, map) {
+  var t = map.row_type ? String(r[map.row_type] == null ? '' : r[map.row_type]) : '', inv = String(r[map.invoice_no] == null ? '' : r[map.invoice_no]).trim();
+  if (/pend/i.test(t)) return true;
+  if (/^pend/i.test(inv)) return true;
+  return !inv && !!map.pending_qty && num(r[map.pending_qty]) > 0;
+}
+function mapPendingRows(rows, map) {
+  var by = {}, out = [];
+  rows.forEach(function (r) {
+    if (!isPendingRow(r, map)) return; var d = String(r[map.dealer] || '').trim(); if (!d || /^EXAMPLE/i.test(String(r[map.invoice_no] || ''))) return;
+    var item = map.item ? String(r[map.item] || '').trim() : '', ref = map.order_ref ? String(r[map.order_ref] || '').trim() : '', k = d.toLowerCase() + '|' + item.toLowerCase() + '|' + ref.toLowerCase();
+    var q = map.pending_qty && String(r[map.pending_qty] == null ? '' : r[map.pending_qty]).trim() !== '' ? num(r[map.pending_qty]) : (map.qty ? num(r[map.qty]) : 0);
+    var e = by[k]; if (!e) { e = by[k] = { dealer: d, item: item, qty: 0, as_of: map.bill_date ? anyDate(r[map.bill_date]) : '', order_ref: ref }; out.push(e); }
+    e.qty += q; var dt = map.bill_date ? anyDate(r[map.bill_date]) : ''; if (dt > e.as_of) e.as_of = dt;
+  });
+  return out;
 }
 
 /* v50: several invoices per order in the Bill step (order page + bulk forward). Needs backend multi_invoice (Code_v48); older backend = one invoice box as before. */
