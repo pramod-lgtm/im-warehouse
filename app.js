@@ -169,7 +169,7 @@ function csv(rows, name) {
 function sheet(html) { var d = document.createElement('div'); d.className = 'sheet'; d.innerHTML = '<div>' + html + '<button class="big" data-close style="margin-top:10px">Band karein</button></div>'; d.addEventListener('click', function (e) { if (e.target === d || e.target.hasAttribute('data-close')) d.remove(); }); document.body.appendChild(d); return d; }
 
 // ---------------- v41 speed layer: local cache (stale-while-revalidate), one batched round trip per screen, lazy lists
-var READ_ACTIONS = { ooData: 1, ooGet: 1, ooImportPreview: 1, previewBills: 1, rpGet: 1, rpPhoto: 1, poData: 1, poGet: 1, supplierImportPreview: 1, archiveSearch: 1, archivePreview: 1, storeOrders: 1, masters: 1, me: 1, orders: 1, order: 1, dupList: 1, pendingLeft: 1, billedOrders: 1, dealerPending: 1, dealers: 1, dashboard: 1, clusters: 1, holdList: 1, purchaseList: 1, unmatchedBills: 1, routesList: 1, kalDelivery: 1, vanLogList: 1, unmappedDealers: 1, exportOrders: 1, performance: 1, fulfilment: 1, users: 1, staffList: 1, mergeData: 1, mergeOrdersOf: 1, deleteLog: 1, batch: 1, ping: 1, logout: 1 };
+var READ_ACTIONS = { rpList: 1, ooData: 1, ooGet: 1, ooImportPreview: 1, previewBills: 1, rpGet: 1, rpPhoto: 1, poData: 1, poGet: 1, supplierImportPreview: 1, archiveSearch: 1, archivePreview: 1, storeOrders: 1, masters: 1, me: 1, orders: 1, order: 1, dupList: 1, pendingLeft: 1, billedOrders: 1, dealerPending: 1, dealers: 1, dashboard: 1, clusters: 1, holdList: 1, purchaseList: 1, unmatchedBills: 1, routesList: 1, kalDelivery: 1, vanLogList: 1, unmappedDealers: 1, exportOrders: 1, performance: 1, fulfilment: 1, users: 1, staffList: 1, mergeData: 1, mergeOrdersOf: 1, deleteLog: 1, batch: 1, ping: 1, logout: 1 };
 var CACHE_MAX_CHARS = 1800000;
 function cachePrefix() { return 'imw_c:' + ((S.user && S.user.id) || 0) + ':'; }
 function cacheGet(key) { try { var s = LS.getItem(cachePrefix() + key); return s ? { s: s, v: JSON.parse(s) } : null; } catch (e) { return null; } }
@@ -1666,7 +1666,10 @@ function readFile(file) {
   if (/\.xlsx?$/i.test(file.name)) return loadXlsx().then(function () { return file.arrayBuffer(); }).then(function (b) { var wb = XLSX.read(b, { type: 'array', cellDates: true }), ws = wb.Sheets[wb.SheetNames[0]]; return XLSX.utils.sheet_to_json(ws, { defval: '', raw: false, dateNF: 'yyyy-mm-dd' }); });
   return file.text().then(parseCsv);
 }
+/** v53: fetch the Excel reader in the background when an import screen opens, so choosing a file does not wait for the CDN. */
+function warmXlsx() { try { var f = function () { loadXlsx().catch(function () {}); }; if (window.requestIdleCallback) requestIdleCallback(f, { timeout: 3000 }); else setTimeout(f, 800); } catch (e) {} }
 function vBills(v) {
+  warmXlsx();
   v.innerHTML = '<h2>Daily billing import (Fusion ERP)</h2><div class="card"><p class="small"><a href="Billing_Import_Template.xlsx" download>⬇ Download template (XLSX)</a> : template ke columns apne aap map ho jaate hain. EXAMPLE rows skip hoti hain.</p><label>CSV ya XLSX file</label><input type="file" id="f" accept=".csv,.xlsx,.xls"><div id="mapper"></div></div><div id="br"></div><div class="card"><div class="row"><h3>Unmatched bills</h3><button class="sm" id="rl">Refresh</button></div><div id="um"></div></div>';
   $('f').onchange = function () {
     var file = this.files[0]; if (!file) return;
@@ -3314,6 +3317,7 @@ function ooExport(lines, N) {
 function vOO(v, p) {
   if (!can('oo')) return go('/q');
   var q = hashQuery(), tab = q.t || 'list', T = '<h2>🛒 Online orders</h2>';
+  if (tab === 'up') warmXlsx();
   v.innerHTML = T + '<div class="card muted center">Load ho raha hai...</div>';
   var req = { from: q.from || '', to: q.to || '' };
   loadViewData('oo:' + req.from + ':' + req.to, [{ a: 'ooData', d: req }], function (rs) {
@@ -3492,10 +3496,11 @@ function rpCsvRows(rows) {
       'Received qty': p.received_qty, 'Received by': p.received_by, 'Note': p.pick_note || p.receive_note || p.last_attempt_note || '' };
   });
 }
+var RP_PHOTOS = {}; /* v53: a photo is fetched once per session (it was re-downloaded every time a card opened) */
 function rpFillPhotos(root, pickupId) {
   Array.prototype.forEach.call(root.querySelectorAll('[data-rph]'), function (el) {
     var fid = el.getAttribute('data-rph');
-    call('rpPhoto', { id: pickupId, file_id: fid }, true).then(function (r) {
+    (RP_PHOTOS[fid] || (RP_PHOTOS[fid] = call('rpPhoto', { id: pickupId, file_id: fid }, true).then(function (r) { if (!(r && r.b64)) delete RP_PHOTOS[fid]; return r; }, function (e) { delete RP_PHOTOS[fid]; throw e; }))).then(function (r) {
       if (r && r.b64) el.innerHTML = '<img src="data:' + h(r.mime || 'image/jpeg') + ';base64,' + r.b64 + '" alt="return photo" style="width:140px;height:140px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">';
       else el.innerHTML = '<a target="_blank" rel="noopener" href="' + h((r && r.url) || ('https://drive.google.com/file/d/' + fid + '/view')) + '">📷 Photo (Drive)</a>' + (r && r.error ? '<div class="small muted">' + h(r.error) + '</div>' : '');
     }).catch(function () { el.innerHTML = '<span class="muted small">Photo nahi khuli</span>'; });
@@ -3507,11 +3512,25 @@ function vRP(v, p) {
   if (/^\/rp\/\d+$/.test(p)) return vRPDetail(v, Number(p.slice(4)));
   var q = hashQuery();
   v.innerHTML = '<h2>↩️ Return pickups</h2><div class="card muted center" id="rp_load">Load ho raha hai...</div>';
-  call('rpData', {}).then(function (d) { drawRP(v, d, q); }).catch(function (e) {
-    if (isUnknownAction(e)) v.innerHTML = '<div class="card" id="rp_old"><h2>↩️ Return pickups</h2><p>' + h(RP_DEPLOY_MSG) + '</p></div>';
-    else fail(e);
+  function legacy() {
+    call('rpData', {}).then(function (d) { drawRP(v, d, q); }).catch(function (e) {
+      if (isUnknownAction(e)) v.innerHTML = '<div class="card" id="rp_old"><h2>↩️ Return pickups</h2><p>' + h(RP_DEPLOY_MSG) + '</p></div>';
+      else fail(e);
+    });
+  }
+  /* v53: backend Code_v51 has a read-only, cached rpList. Show the list at once (phone cache, then fresh), pull new approvals from IM Sales in the background. Older backend: old path. */
+  if (!(S.m && S.m.features && S.m.features.rp_list)) return legacy();
+  var pulled = false;
+  loadViewData('rp', [{ a: 'rpList', d: {} }], function (rs, mode) {
+    var r = rs[0]; if (!r || !r.ok) { if (r && isUnknownAction(r.error)) return legacy(); v.innerHTML = '<h2>↩️ Return pickups</h2><div class="card" id="rp_err">' + h((r && r.error) || 'Error') + '</div>'; return; }
+    drawRP(v, r.data, q);
+    if (mode !== 'cache' && !pulled && Date.now() - rpLastPull > 60000) {
+      pulled = true; rpLastPull = Date.now();
+      call('rpData', {}, true).then(function (x) { if (x && x.pull && (x.pull.added || x.pull.updated)) softRerender(function () { drawRP(v, x, hashQuery()); }); }, function () {});
+    }
   });
 }
+var rpLastPull = 0;
 function drawRP(v, d, q) {
   var fS = q.st || '', fA = q.area || '', fSm = q.sm || '', fq = (q.q || '').toUpperCase();
   var all = d.rows || [], LBL = d.label || RP_LBL, C = d.counts || {};

@@ -11,7 +11,7 @@ const who = ['admin', 'warehouse_manager', 'coordinator', 'dispatch', 'picker', 
 assert.deepStrictEqual(who, ['admin', 'warehouse_manager', 'coordinator', 'dispatch']); n++;
 ok(ctx.NAV.some(x => x[0] === '/oo' && x[3] === 'oo'), 'nav item /oo with perm oo');
 ok(src.indexOf("if (p === '/oo' || p.indexOf('/oo/') === 0) return vOO(v, p);") > 0, 'route');
-ok(/READ_ACTIONS = \{ ooData: 1, ooGet: 1, ooImportPreview: 1, previewBills: 1,/.test(src), 'oo reads keep cache (writes clear it)');
+ok(/READ_ACTIONS = \{ rpList: 1, ooData: 1, ooGet: 1, ooImportPreview: 1, previewBills: 1,/.test(src), 'oo reads keep cache (writes clear it)');
 const L = [{ platform: 'Flipkart', status: 'shipped', qty: 1, invoice_amount: 332, age: 0 }, { platform: 'Amazon', status: 'pending', qty: 2, invoice_amount: 700, age: 4 }, { platform: 'Amazon', status: 'pending', qty: 1, age: 1 }, { platform: 'Myntra', status: 'returned', qty: 1, age: 2 }];
 const s = ctx.ooSumm(L, 2);
 ok(s.total.lines === 4 && s.total.pending === 2 && s.total.aging === 1 && s.total.qty === 5 && s.total.amount === 1032, 'summary totals + aging N=2');
