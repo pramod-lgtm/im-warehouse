@@ -116,3 +116,10 @@ Bill step (order page and bulk forward Billing): one or more invoice rows per or
 
 ## v50b: ERP bill import review (FIFO)
 Needs backend `bill_fifo` (Code_v48b). After picking the file and columns, "Match dekhein (FIFO)" shows three lists: Pakke match (FIFO, auto-linked, editable), Shayad (ranked choices with reasons), Unmapped (link by typing any order, billed too, as an extra invoice). Save links only what you confirm; the rest go to Unmatched bills. Older backend: the old one-click import.
+
+## Return pickups (v52, needs backend Code_v50)
+Admin, warehouse manager, office coordinator and dispatch: More (or the tab bar on a wide screen) **Return pickups** (`#/rp`). Approved and partly approved return requests from IM Sales appear here for the warehouse team to collect from the dealer. Each card shows the dealer, items with approved qty and condition, photo count, RR number and who approved it. Open a request to see photos (from the IM Sales Return photos folder, if shared), mark **Pick ho gaya** (date, qty per item, note, optional photo) or **Dealer nahi mila / shop band** (stays pending), then **Warehouse me aa gaya**. Filters: status, area, salesman, search (RR / dealer / item). CSV export. Status is written only on the warehouse sheet; IM Sales reads it back (Settings `warehouse_sheet_id`) to show "Pickup done" to the salesman.
+
+Older backend: the tab opens with a deploy message (paste Code_v50_return_pickups, then Manage deployments > pencil > New version). New tabs Return_Pickups and Return_Pickup_Log are created on first use; existing tabs are not changed and rows are never deleted.
+
+Frontend sw **im-warehouse-v52**. Backend `/workspace/im-warehouse/returnpickups-v50/Code_v50_return_pickups.txt` (built on Code_v49 + Code_return_pickups.gs).

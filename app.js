@@ -118,7 +118,7 @@ function refreshMastersQuiet() { if (!S.mStale) return; S.mStale = false; call('
 function role() { return S.user && S.user.role; }
 function isMgr() { return role() === 'admin' || role() === 'warehouse_manager'; }
 function isAdmin() { return role() === 'admin'; }
-function can(p, r) { var P = { merge: ['admin', 'warehouse_manager'], view: ['admin', 'warehouse_manager'], bills: ['admin', 'warehouse_manager', 'biller'], hold: ['admin', 'warehouse_manager', 'biller', 'coordinator'], holdmgr: ['admin', 'warehouse_manager', 'coordinator'], delivery: ['admin', 'warehouse_manager', 'dispatch'], sync: ['admin', 'warehouse_manager', 'biller'], manage: ['admin'], recvtime: ['admin', 'warehouse_manager'], routes: ['admin', 'warehouse_manager', 'coordinator'], pendingexec: ['admin', 'warehouse_manager'], bulkfwd: ['admin', 'warehouse_manager'], bulkdeliv: ['admin', 'warehouse_manager', 'dispatch'], po: ['admin', 'warehouse_manager', 'coordinator'], pomgr: ['admin', 'warehouse_manager'], oo: ['admin', 'warehouse_manager', 'coordinator', 'dispatch'] }; return (P[p] || []).indexOf(r || role()) >= 0; }
+function can(p, r) { var P = { merge: ['admin', 'warehouse_manager'], view: ['admin', 'warehouse_manager'], bills: ['admin', 'warehouse_manager', 'biller'], hold: ['admin', 'warehouse_manager', 'biller', 'coordinator'], holdmgr: ['admin', 'warehouse_manager', 'coordinator'], delivery: ['admin', 'warehouse_manager', 'dispatch'], sync: ['admin', 'warehouse_manager', 'biller'], manage: ['admin'], recvtime: ['admin', 'warehouse_manager'], routes: ['admin', 'warehouse_manager', 'coordinator'], pendingexec: ['admin', 'warehouse_manager'], bulkfwd: ['admin', 'warehouse_manager'], bulkdeliv: ['admin', 'warehouse_manager', 'dispatch'], po: ['admin', 'warehouse_manager', 'coordinator'], pomgr: ['admin', 'warehouse_manager'], oo: ['admin', 'warehouse_manager', 'coordinator', 'dispatch'], rp: ['admin', 'warehouse_manager', 'coordinator', 'dispatch'] }; return (P[p] || []).indexOf(r || role()) >= 0; }
 function stageLbl(s) { return (S.m && S.m.stage_label[s]) || s; }
 function ono(o) { return o.order_no || (/^W-/.test(o.src_id) ? o.src_id : '#' + o.id); }
 function trk(o) { return o.track_no ? '<span class="trk">' + h(o.track_no) + '</span> ' : ''; }
@@ -169,7 +169,7 @@ function csv(rows, name) {
 function sheet(html) { var d = document.createElement('div'); d.className = 'sheet'; d.innerHTML = '<div>' + html + '<button class="big" data-close style="margin-top:10px">Band karein</button></div>'; d.addEventListener('click', function (e) { if (e.target === d || e.target.hasAttribute('data-close')) d.remove(); }); document.body.appendChild(d); return d; }
 
 // ---------------- v41 speed layer: local cache (stale-while-revalidate), one batched round trip per screen, lazy lists
-var READ_ACTIONS = { ooData: 1, ooGet: 1, ooImportPreview: 1, previewBills: 1, poData: 1, poGet: 1, supplierImportPreview: 1, archiveSearch: 1, archivePreview: 1, storeOrders: 1, masters: 1, me: 1, orders: 1, order: 1, dupList: 1, pendingLeft: 1, billedOrders: 1, dealerPending: 1, dealers: 1, dashboard: 1, clusters: 1, holdList: 1, purchaseList: 1, unmatchedBills: 1, routesList: 1, kalDelivery: 1, vanLogList: 1, unmappedDealers: 1, exportOrders: 1, performance: 1, fulfilment: 1, users: 1, staffList: 1, mergeData: 1, mergeOrdersOf: 1, deleteLog: 1, batch: 1, ping: 1, logout: 1 };
+var READ_ACTIONS = { ooData: 1, ooGet: 1, ooImportPreview: 1, previewBills: 1, rpGet: 1, rpPhoto: 1, poData: 1, poGet: 1, supplierImportPreview: 1, archiveSearch: 1, archivePreview: 1, storeOrders: 1, masters: 1, me: 1, orders: 1, order: 1, dupList: 1, pendingLeft: 1, billedOrders: 1, dealerPending: 1, dealers: 1, dashboard: 1, clusters: 1, holdList: 1, purchaseList: 1, unmatchedBills: 1, routesList: 1, kalDelivery: 1, vanLogList: 1, unmappedDealers: 1, exportOrders: 1, performance: 1, fulfilment: 1, users: 1, staffList: 1, mergeData: 1, mergeOrdersOf: 1, deleteLog: 1, batch: 1, ping: 1, logout: 1 };
 var CACHE_MAX_CHARS = 1800000;
 function cachePrefix() { return 'imw_c:' + ((S.user && S.user.id) || 0) + ':'; }
 function cacheGet(key) { try { var s = LS.getItem(cachePrefix() + key); return s ? { s: s, v: JSON.parse(s) } : null; } catch (e) { return null; } }
@@ -242,7 +242,7 @@ function lazyList(el, items, toHtml, opt) {
 }
 // ---------------- router
 function go(p) { if (location.hash !== '#' + p) location.hash = '#' + p; else route(); }
-var NAV = [['/q', '📋', 'Meri queue', null], ['/sq', '🛍️', 'Store orders', null], ['/all', '🏬', 'Sab orders', 'view'], ['/merge', '🔗', 'Merge', 'merge'], ['/dup', '⚠️', 'Duplicates', 'view'], ['/cl', '📍', 'Cluster', 'view'], ['/dl', '🏪', 'Dealers', 'view'], ['/bills', '🧾', 'Billing', 'bills'], ['/disp', '🚚', 'Delivery', 'delivery'], ['/kal', '🚐', 'Kal delivery', 'delivery'], ['/van', '🗺️', 'Van plan', 'routes'], ['/dash', '📊', 'Dashboard', 'view'], ['/perf', '📈', 'Performance', 'view'], ['/ful', '📦', 'Fulfilment', 'view'], ['/hl', '⛔', 'Hold list', 'holdmgr'], ['/po', '🏭', 'Supplier PO', 'po'], ['/oo', '🛒', 'Online orders', 'oo'], ['/arch', '🗄️', 'Archive', 'pendingexec'], ['/dellog', '🗑️', 'Delete log', 'manage'], ['/admin', '⚙️', 'Admin', 'manage']];
+var NAV = [['/q', '📋', 'Meri queue', null], ['/sq', '🛍️', 'Store orders', null], ['/all', '🏬', 'Sab orders', 'view'], ['/merge', '🔗', 'Merge', 'merge'], ['/dup', '⚠️', 'Duplicates', 'view'], ['/cl', '📍', 'Cluster', 'view'], ['/dl', '🏪', 'Dealers', 'view'], ['/bills', '🧾', 'Billing', 'bills'], ['/disp', '🚚', 'Delivery', 'delivery'], ['/kal', '🚐', 'Kal delivery', 'delivery'], ['/van', '🗺️', 'Van plan', 'routes'], ['/dash', '📊', 'Dashboard', 'view'], ['/perf', '📈', 'Performance', 'view'], ['/ful', '📦', 'Fulfilment', 'view'], ['/hl', '⛔', 'Hold list', 'holdmgr'], ['/po', '🏭', 'Supplier PO', 'po'], ['/oo', '🛒', 'Online orders', 'oo'], ['/rp', '↩️', 'Return pickups', 'rp'], ['/arch', '🗄️', 'Archive', 'pendingexec'], ['/dellog', '🗑️', 'Delete log', 'manage'], ['/admin', '⚙️', 'Admin', 'manage']];
 /** v41 phone nav: 4 main tabs per role + "More" sheet for the rest (admin had 14 tabs in one scrolling bar). */
 var NAV_PRIMARY = {
   admin: ['/q', '/all', '/disp', '/dash'],
@@ -296,6 +296,7 @@ function route() {
     if (p === '/sq') return vStoreQueue(v);
     if (p === '/po' || p.indexOf('/po/') === 0) return vPO(v, p);
     if (p === '/oo' || p.indexOf('/oo/') === 0) return vOO(v, p);
+    if (p === '/rp' || p.indexOf('/rp/') === 0) return vRP(v, p);
     if (p.indexOf('/edit/') === 0) return call('order', { id: Number(p.slice(6)) }).then(function (r) { if (isStore(r.order)) return go('/sq/edit/' + r.order.id); vNew(v, r.order); }).catch(fail);
     var f = { '/q': vQueue, '/all': vAll, '/cl': vClusters, '/bills': vBills, '/disp': vDisp, '/kal': vKalDelivery, '/van': vVanPlan, '/dash': vDash, '/perf': vPerf, '/ful': vFul, '/dl': vDealers, '/admin': vAdmin, '/pr': vPurchase, '/hl': vHoldList, '/dup': vDups, '/merge': vMerge, '/dellog': vDelLog, '/arch': vArchive }[p] || vQueue; f(v);
   }).catch(fail);
@@ -3430,7 +3431,7 @@ function ooLineSheet(id) {
       '<h3 style="margin-top:12px">Manual update</h3><div class="grid2">' +
       '<div><label>Status</label><select id="ou_st">' + OO_ORDER.map(function (b) { return '<option value="' + b + '"' + (b === l.status ? ' selected' : '') + '>' + OO_LBL[b] + '</option>'; }).join('') + '</select></div>' +
       '<div><label>Marketplace status (text)</label><input id="ou_raw" value="' + h(l.raw_status || '') + '" placeholder="In Transit / RTO..."></div>' +
-      '<div><label>Status date</label><input type="date" id="ou_sd" value="' + h(today()) + '" max="' + h(today()) + '"></div>' +
+      '<div><label>Status date</label><input type="date" id="ou_sd" value="' + h(td) + '" max="' + h(td) + '"></div>' +
       '<div><label>Tracking ID</label><input id="ou_trk" value="' + h(l.tracking_id || '') + '"></div>' +
       '<div><label>Courier</label><input id="ou_cr" value="' + h(l.courier || '') + '" placeholder="Delhivery / Ekart..."></div>' +
       '<div><label>Packet ID</label><input id="ou_pk" value="' + h(l.packet_id || '') + '"></div>' +
@@ -3448,6 +3449,162 @@ function ooLineSheet(id) {
   }).catch(function (e) { d.remove(); ooFail(e); });
 }
 
+
+// ---------------- v52: Return pickups (approved IM Sales returns for the warehouse team)
+var RP_ORDER = ['to_pick', 'picked', 'received'];
+var RP_LBL = { to_pick: 'Pickup baaki', picked: 'Pick ho gaya', received: 'Warehouse me aa gaya' };
+var RP_CLS = { to_pick: 'st-hold', picked: 'st-picked', received: 'st-delivered' };
+var RP_DEPLOY_MSG = 'Return pickups server update (Code_v50) abhi deploy nahi hua. Apps Script mein Code_v50_return_pickups paste karke Manage deployments > pencil > New version karein.';
+function hasRP() { return !!(S.m && S.m.features && S.m.features.return_pickups); }
+function rpFail(e) { if (isUnknownAction(e)) toast(RP_DEPLOY_MSG, 'err'); else fail(e); }
+function rpPill(s) { s = s || 'to_pick'; return '<span class="pill ' + (RP_CLS[s] || '') + '">' + h(RP_LBL[s] || s) + '</span>'; }
+function rpQ(patch) { var q = hashQuery(); for (var k in patch) { if (patch[k] === '' || patch[k] == null) delete q[k]; else q[k] = patch[k]; } var s = Object.keys(q).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]); }).join('&'); go('/rp' + (s ? '?' + s : '')); }
+function rpHay(p) { return [p.ref, p.dealer_name, p.salesman, p.approved_by, p.area, p.zone, p.route, (p.lines || []).map(function (l) { return (l.item_name || '') + ' ' + (l.condition || ''); }).join(' ')].join(' ').toUpperCase(); }
+function rpLinesTxt(p) {
+  return (p.lines || []).map(function (l) { return h(l.item_name || '-') + ' × ' + h(l.appr_qty) + (l.condition ? ' <span class="muted">(' + h(l.condition) + ')</span>' : ''); }).join('<br>');
+}
+function rpAgeTxt(p) { return p.age_days === '' || p.age_days == null ? '' : (Number(p.age_days) ? Number(p.age_days) + ' din se approved' : 'Aaj approved'); }
+function rpFilter(rows, f) {
+  f = f || {};
+  return (rows || []).filter(function (p) {
+    if (f.st && p.status !== f.st) return false;
+    if (f.area && p.area !== f.area) return false;
+    if (f.sm && p.salesman !== f.sm) return false;
+    if (f.q && rpHay(p).indexOf(String(f.q).toUpperCase()) < 0) return false;
+    return true;
+  });
+}
+function rpCard(p) {
+  return '<a class="card" href="#/rp/' + p.id + '" data-rpid="' + p.id + '" style="display:block;text-decoration:none;color:inherit;margin-bottom:8px">' +
+    '<div class="row"><b style="flex:1 1 auto">' + h(p.ref) + ' · ' + h(p.dealer_name) + '</b><span style="flex:0 0 auto">' + rpPill(p.status) + '</span></div>' +
+    '<div class="small muted">' + h(p.area || p.zone || '') + (p.salesman ? ' · ' + h(p.salesman) : '') + (p.approved_by ? ' · approved ' + h(dmy(String(p.approved_at || '').slice(0, 10))) + ' by ' + h(p.approved_by) : '') + '</div>' +
+    '<div class="small" style="margin-top:4px">' + rpLinesTxt(p) + '</div>' +
+    '<div class="small" style="margin-top:4px"><b>' + h(p.appr_qty) + ' pcs</b> approved' + (p.picked_qty ? ' · pick ' + h(p.picked_qty) : '') + (p.received_qty ? ' · receive ' + h(p.received_qty) : '') +
+    ((p.photos || []).length ? ' · 📷 ' + p.photos.length : '') + (rpAgeTxt(p) ? ' · ' + rpAgeTxt(p) : '') + '</div>' +
+    (p.last_attempt_note ? '<div class="small short">Last visit: ' + h(p.last_attempt_note) + (p.attempts ? ' (' + p.attempts + ')' : '') + '</div>' : '') + '</a>';
+}
+function rpCsvRows(rows) {
+  return (rows || []).map(function (p) {
+    return { 'Ref': p.ref, 'Dealer': p.dealer_name, 'Area': p.area, 'Zone': p.zone, 'Salesman': p.salesman, 'Raised': p.raised_date,
+      'Approved by': p.approved_by, 'Approved at': p.approved_at, 'Status': RP_LBL[p.status] || p.status,
+      'Items': (p.lines || []).map(function (l) { return l.item_name + ' x' + l.appr_qty + (l.condition ? ' (' + l.condition + ')' : ''); }).join('; '),
+      'Approved qty': p.appr_qty, 'Picked qty': p.picked_qty, 'Picked by': p.picked_by, 'Picked date': p.picked_date,
+      'Received qty': p.received_qty, 'Received by': p.received_by, 'Note': p.pick_note || p.receive_note || p.last_attempt_note || '' };
+  });
+}
+function rpFillPhotos(root, pickupId) {
+  Array.prototype.forEach.call(root.querySelectorAll('[data-rph]'), function (el) {
+    var fid = el.getAttribute('data-rph');
+    call('rpPhoto', { id: pickupId, file_id: fid }, true).then(function (r) {
+      if (r && r.b64) el.innerHTML = '<img src="data:' + h(r.mime || 'image/jpeg') + ';base64,' + r.b64 + '" alt="return photo" style="width:140px;height:140px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">';
+      else el.innerHTML = '<a target="_blank" rel="noopener" href="' + h((r && r.url) || ('https://drive.google.com/file/d/' + fid + '/view')) + '">📷 Photo (Drive)</a>' + (r && r.error ? '<div class="small muted">' + h(r.error) + '</div>' : '');
+    }).catch(function () { el.innerHTML = '<span class="muted small">Photo nahi khuli</span>'; });
+  });
+}
+function vRP(v, p) {
+  if (!can('rp')) return go('/q');
+  if (!hasRP()) { v.innerHTML = '<div class="card" id="rp_old"><h2>↩️ Return pickups</h2><p>' + h(RP_DEPLOY_MSG) + '</p></div>'; return; }
+  if (/^\/rp\/\d+$/.test(p)) return vRPDetail(v, Number(p.slice(4)));
+  var q = hashQuery();
+  v.innerHTML = '<h2>↩️ Return pickups</h2><div class="card muted center" id="rp_load">Load ho raha hai...</div>';
+  call('rpData', {}).then(function (d) { drawRP(v, d, q); }).catch(function (e) {
+    if (isUnknownAction(e)) v.innerHTML = '<div class="card" id="rp_old"><h2>↩️ Return pickups</h2><p>' + h(RP_DEPLOY_MSG) + '</p></div>';
+    else fail(e);
+  });
+}
+function drawRP(v, d, q) {
+  var fS = q.st || '', fA = q.area || '', fSm = q.sm || '', fq = (q.q || '').toUpperCase();
+  var all = d.rows || [], LBL = d.label || RP_LBL, C = d.counts || {};
+  var areas = [], sms = [];
+  all.forEach(function (p) { if (p.area && areas.indexOf(p.area) < 0) areas.push(p.area); if (p.salesman && sms.indexOf(p.salesman) < 0) sms.push(p.salesman); });
+  areas.sort(); sms.sort();
+  var shown = rpFilter(all, { st: fS, area: fA, sm: fSm, q: fq });
+  var kp = function (k, lbl, cls) { return '<a class="kpi" href="javascript:void 0" data-rst="' + k + '" style="text-decoration:none;color:inherit' + (fS === k ? ';outline:2px solid var(--brand)' : '') + '"><b class="' + (cls || '') + '">' + (C[k] || 0) + '</b><span>' + lbl + '</span></a>'; };
+  v.innerHTML = '<div class="row"><h2 style="flex:1 1 auto">↩️ Return pickups</h2><button class="sm" id="rp_pull" style="flex:0 0 auto">🔄 Nayi approvals lao</button></div>' +
+    (d.pull && d.pull.note ? '<div class="card short" id="rp_note">' + h(d.pull.note) + '</div>' : '') +
+    (d.pull && d.pull.added ? '<p class="small muted">' + d.pull.added + ' nayi request list me aayi.</p>' : '') +
+    '<div class="grid4" style="margin-bottom:10px" id="rp_kpi">' + kp('to_pick', LBL.to_pick, C.to_pick ? 'short' : '') + kp('picked', LBL.picked) + kp('received', LBL.received) + '</div>' +
+    '<div class="card" id="rp_filt"><div class="grid4">' +
+    '<div><label>Status</label><select id="rp_st"><option value="">Sab status</option>' + RP_ORDER.map(function (k) { return '<option value="' + k + '"' + (k === fS ? ' selected' : '') + '>' + (LBL[k] || k) + '</option>'; }).join('') + '</select></div>' +
+    '<div><label>Area</label><select id="rp_area"><option value="">Sab areas</option>' + areas.map(function (x) { return '<option' + (x === fA ? ' selected' : '') + '>' + h(x) + '</option>'; }).join('') + '</select></div>' +
+    '<div><label>Salesman</label><select id="rp_sm"><option value="">Sab salesmen</option>' + sms.map(function (x) { return '<option' + (x === fSm ? ' selected' : '') + '>' + h(x) + '</option>'; }).join('') + '</select></div></div>' +
+    '<label>Search (RR no / dealer / item)</label><input id="rp_q" placeholder="RR-0001 / dealer / item" value="' + h(q.q || '') + '">' +
+    '<div class="row" style="margin-top:8px"><button class="sm" id="rp_x" style="flex:0 0 auto">⬇ CSV</button><span class="small muted" id="rp_cnt"></span></div></div>' +
+    '<div id="rp_body"></div>';
+  function paint() { var rows = rpFilter(all, { st: val('rp_st'), area: val('rp_area'), sm: val('rp_sm'), q: val('rp_q') }); $('rp_cnt').textContent = rows.length + ' requests'; lazyList($('rp_body'), rows, rpCard, { empty: '<div class="card center muted">Is filter mein koi return pickup nahi.</div>' }); }
+  paint();
+  Array.prototype.forEach.call(v.querySelectorAll('[data-rst]'), function (a) { a.onclick = function () { rpQ({ st: a.dataset.rst === fS ? '' : a.dataset.rst }); }; });
+  ['rp_st', 'rp_area', 'rp_sm'].forEach(function (id) { $(id).onchange = function () { rpQ({ st: val('rp_st'), area: val('rp_area'), sm: val('rp_sm'), q: val('rp_q') }); }; });
+  $('rp_q').oninput = debounce(paint, 250);
+  $('rp_x').onclick = function () { csv(rpCsvRows(rpFilter(all, { st: val('rp_st'), area: val('rp_area'), sm: val('rp_sm'), q: val('rp_q') })), 'Return-pickups'); };
+  $('rp_pull').onclick = function () {
+    var b = this; b.disabled = true; b.textContent = 'Laa rahe hain...';
+    call('rpData', { force: 1 }).then(function (x) { toast((x.pull && x.pull.added) ? (x.pull.added + ' nayi aayi') : (x.pull && x.pull.note) ? x.pull.note : 'List refresh ho gayi'); drawRP(v, x, hashQuery()); }).catch(function (e) { b.disabled = false; b.textContent = '🔄 Nayi approvals lao'; rpFail(e); });
+  };
+}
+function vRPDetail(v, id) {
+  v.innerHTML = '<div class="card muted center">Load ho raha hai...</div>';
+  call('rpGet', { id: id }).then(function (r) { drawRPDetail(v, r); }).catch(rpFail);
+}
+function drawRPDetail(v, r) {
+  var p = r.pickup, log = r.log || [], live = p.status === 'to_pick', rec = p.status === 'picked';
+  var td = today();
+  function lineBlock(l, i) {
+    var pq = (p.pick_lines || []).filter(function (x) { return Number(x.line_no) === Number(l.line_no); })[0];
+    var ids = String(l.photo_ids || '').split(',').filter(Boolean);
+    return '<div class="card"><div class="row"><h3 style="flex:1 1 auto">' + l.line_no + '. ' + h(l.item_name) + '</h3>' + (l.brand ? '<span class="pill">' + h(l.brand === 'TRYLO' ? 'Trylo' : l.brand) + '</span>' : '') + '</div>' +
+      '<div class="small">Approved <b>' + h(l.appr_qty) + ' pcs</b> / request ' + h(l.qty) + (pq ? ' · pick ' + h(pq.picked_qty) : '') + '</div>' +
+      '<div class="small muted">' + h(l.condition || '') + (l.bill_date ? ' · Bill ' + h(dmy(l.bill_date)) : '') + (l.age_bucket ? ' · ' + h(l.age_bucket) + ' mahine' : '') + (l.reason ? ' · ' + h(l.reason) : '') + '</div>' +
+      (ids.length ? '<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">' + ids.map(function (fid) { return '<div data-rph="' + h(fid) + '" class="muted small">Photo load...</div>'; }).join('') + '</div>' : '') +
+      (live ? '<label style="margin-top:8px">Pick qty (0 se ' + h(l.appr_qty) + ')<input type="number" min="0" max="' + h(l.appr_qty) + '" step="1" inputmode="numeric" data-rpl="' + l.line_no + '" value="' + h(l.appr_qty) + '"></label>' : '') + '</div>';
+  }
+  v.innerHTML = '<div class="row"><a href="#/rp" class="btn sm" style="flex:0 0 auto">← Return pickups</a><h2 style="flex:1 1 auto" id="rp_title">' + h(p.ref) + ' · ' + h(p.dealer_name) + '</h2>' + rpPill(p.status) + '</div>' +
+    '<div class="card"><div class="small muted">' + h(p.area || p.zone || '') + (p.route ? ' · ' + h(p.route) : '') + (p.salesman ? ' · ' + h(p.salesman) : '') +
+    (p.mobile ? ' · <a href="tel:' + h(p.mobile) + '">' + h(p.mobile) + '</a>' : '') + '</div>' +
+    '<div class="small">Raised ' + h(dmy(p.raised_date)) + (p.approved_by ? ' · approved ' + h(dmy(String(p.approved_at || '').slice(0, 10))) + ' by <b>' + h(p.approved_by) + '</b>' : '') +
+    ' · <b>' + h(p.appr_qty) + ' pcs</b>' + (p.st_status === 'partial' ? ' (partly approved)' : '') + '</div>' +
+    (p.decision_note ? '<div class="small">Decision: ' + h(p.decision_note) + '</div>' : '') +
+    (p.remarks ? '<div class="small">Remarks: ' + h(p.remarks) + '</div>' : '') +
+    (p.picked_at ? '<div class="small">Pick: ' + h(p.picked_qty) + ' pcs, ' + h(dmy(p.picked_date)) + ' by ' + h(p.picked_by) + (p.pick_note ? ' · ' + h(p.pick_note) : '') + '</div>' : '') +
+    (p.pick_photo_id ? '<div style="margin-top:8px" data-rph="' + h(p.pick_photo_id) + '" class="muted small">Pick photo load...</div>' : '') +
+    (p.received_at ? '<div class="small">Receive: ' + h(p.received_qty) + ' pcs by ' + h(p.received_by) + (p.receive_note ? ' · ' + h(p.receive_note) : '') + '</div>' : '') +
+    (p.last_attempt_note ? '<div class="small short">Last visit (' + h(p.attempts) + '): ' + h(p.last_attempt_note) + '</div>' : '') + '</div>' +
+    (p.lines || []).map(lineBlock).join('') +
+    (live ? '<div class="card" id="rp_act"><h3>Pickup</h3><div class="grid2"><div><label>Pickup date<input type="date" id="rp_dt" value="' + h(td) + '" max="' + h(td) + '"></label></div></div>' +
+      '<label>Note (kam qty ya problem par zaroori)<textarea id="rp_note" rows="2" maxlength="300" placeholder="jaise: 2 pcs dealer ne bech diye / shop band"></textarea></label>' +
+      '<div style="margin-top:8px"><div class="small muted">Optional photo (jo maal uthaya)</div><div class="row" style="gap:6px;margin:4px 0"><label class="btn sm">📷 Camera<input type="file" accept="image/*" capture="environment" id="rp_cam" style="display:none"></label>' +
+      '<label class="btn sm">🖼️ Gallery<input type="file" accept="image/*" id="rp_gal" style="display:none"></label></div><div id="rp_prev"></div></div>' +
+      '<button class="primary big" id="rp_pick" style="margin-top:10px">Pick ho gaya mark karein</button>' +
+      '<button class="warn big" id="rp_miss" style="margin-top:8px">Dealer nahi mila / shop band</button></div>' : '') +
+    (rec ? '<div class="card" id="rp_rcv"><h3>Warehouse me receive</h3><label>Received qty (pcs)<input type="number" min="0" max="' + h(p.picked_qty) + '" step="1" inputmode="numeric" id="rp_rq" value="' + h(p.picked_qty) + '"></label>' +
+      '<label>Note (alag qty par zaroori)<input id="rp_rn" maxlength="300" placeholder="jaise: 1 pc short, packing me nahi tha"></label>' +
+      '<button class="good big" id="rp_ok" style="margin-top:10px">Warehouse me aa gaya</button></div>' : '') +
+    '<div class="card"><h3>Status history</h3>' + ((log.length) ? '<ul class="tl">' + log.map(function (x) { return '<li><b>' + h(x.action) + '</b> · ' + h(x.by_name || '') + '<div class="small muted">' + tm(x.at) + (x.note ? ' · ' + h(x.note) : '') + '</div></li>'; }).join('') : '<p class="muted small">Koi history nahi.</p>') + '</ul></div>';
+  rpFillPhotos(v, p.id);
+  var photo = null;
+  function takePhoto(inp) { if (!inp.files || !inp.files[0]) return; compressImg(inp.files[0]).then(function (x) { photo = x; $('rp_prev').innerHTML = '<img src="' + x.url + '" alt="pick preview" style="max-width:160px;border-radius:10px;margin-top:6px"> <button type="button" class="sm" id="rp_phx">Hatao</button>'; $('rp_phx').onclick = function () { photo = null; $('rp_prev').innerHTML = ''; }; }).catch(fail); inp.value = ''; }
+  if ($('rp_cam')) { $('rp_cam').onchange = function () { takePhoto(this); }; $('rp_gal').onchange = function () { takePhoto(this); }; }
+  if ($('rp_pick')) $('rp_pick').onclick = function () {
+    var lines = (p.lines || []).map(function (l) { return { line_no: l.line_no, qty: Number(document.querySelector('[data-rpl="' + l.line_no + '"]').value) }; });
+    var total = lines.reduce(function (a, x) { return a + (Number(x.qty) || 0); }, 0), note = val('rp_note');
+    if (total < Number(p.appr_qty) && !note) return toast('Approved ' + p.appr_qty + ' pcs, pick ' + total + '. Kam kyun? note likhein.', 'err');
+    if (total < 1) return toast('Kam se kam 1 pc pick karein, ya "Dealer nahi mila" dabayein.', 'err');
+    var b = this, body = { id: p.id, date: val('rp_dt'), lines: lines, note: note }; if (photo) { body.photo_b64 = photo.b64; body.photo_mime = photo.mime; }
+    b.disabled = true;
+    call('rpPick', body).then(function (x) { toast(p.ref + ': Pick ho gaya (' + x.pickup.picked_qty + ' pcs)'); route(); }).catch(function (e) { b.disabled = false; rpFail(e); });
+  };
+  if ($('rp_miss')) $('rp_miss').onclick = function () {
+    var note = val('rp_note'); if (!note) return toast('Kya hua? note likhein (jaise: dealer nahi mila).', 'err');
+    var b = this; b.disabled = true;
+    call('rpAttempt', { id: p.id, note: note }).then(function () { toast('Note save: pickup baaki hi hai'); route(); }).catch(function (e) { b.disabled = false; rpFail(e); });
+  };
+  if ($('rp_ok')) $('rp_ok').onclick = function () {
+    var q = val('rp_rq'), note = val('rp_rn');
+    if (Number(q) !== Number(p.picked_qty) && !note) return toast('Picked ' + p.picked_qty + ', receive ' + q + '. Farak kyun? note likhein.', 'err');
+    var b = this; b.disabled = true;
+    call('rpReceive', { id: p.id, qty: q, note: note }).then(function (x) { toast(p.ref + ': Warehouse me aa gaya (' + x.pickup.received_qty + ' pcs)'); route(); }).catch(function (e) { b.disabled = false; rpFail(e); });
+  };
+}
 // non-admin logout: long-press title
 $('title').addEventListener('click', function () { if (S.user && confirm('Logout karein?')) signOut(); });
 bindOrderCardClicks();
