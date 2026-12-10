@@ -522,6 +522,36 @@ function card(o, sel, extra) {
 function newBtn() { return canNew() ? '<button class="sm primary" onclick="location.hash=\'#/new\'">+ New order</button>' : ''; }
 function syncBtn() { return newBtn() + (can('sync') ? '<button class="sm" id="sync">🔄 Sync now</button>' : ''); }
 function bindSync(after) { var b = $('sync'); if (b) b.onclick = function () { call('syncNow').then(function (r) { toast('Sync: ' + r.new_orders + ' naye orders, ' + r.dealers_added + ' naye dealers' + (r.auto_held ? ', ' + r.auto_held + ' auto HOLD' : '')); S.m = null; after(); }).catch(fail); }; }
+// v56: Meri queue Hold / Not hold + Brand filters (frontend only; uses o.hold and o.lines[].brand already sent by the orders list).
+var Q_BRAND_NONE = '__none__';
+/** Same rule as backend brandKey_: Trylo spelling variants (TRYLO, TRILO, TRAY-LO...) = TRYLO; others upper-case letters/digits. */
+function qBrandKey(b) {
+  var x = String(b == null ? '' : b).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return /^(TRYLO|TRILO|TRAYLO|TRYLLO|TRYELO|TRAILO)/.test(x) ? 'TRYLO' : x;
+}
+/** Distinct brand keys of an order's lines (pending leftover lines as fallback). [] = no brand on the order. */
+function orderBrandKeys(o) {
+  var m = {}, ls = (o && o.lines) || [];
+  if (!ls.some(function (l) { return l && qBrandKey(l.brand); })) ls = (o && o.pending_lines) || ls;
+  ls.forEach(function (l) { var k = l && qBrandKey(l.brand); if (k) m[k] = 1; });
+  return Object.keys(m);
+}
+function qHoldMode(x) { return x === 'hold' || x === 'not' ? x : ''; }
+/** qh: '' = All, 'hold' = held orders (manual + Hold list auto-hold, both set o.hold = 1), 'not' = not held. */
+function qHoldOk(o, qh) { if (qh === 'hold') return !!Number(o && o.hold); if (qh === 'not') return !Number(o && o.hold); return true; }
+/** qb: '' = All brands, Q_BRAND_NONE = orders without a brand, else a brand key. Mixed orders (TRYLO + C9) match each of their brands. */
+function qBrandOk(o, qb) {
+  if (!qb) return true;
+  var ks = orderBrandKeys(o);
+  return qb === Q_BRAND_NONE ? !ks.length : ks.indexOf(qb) >= 0;
+}
+/** Brand options from the orders in lists: standard BRANDS first, then others A-Z, then "Brand nahi" if some order has no brand. */
+function qBrandOptions(lists) {
+  var seen = {}, none = false;
+  (lists || []).forEach(function (l) { (l || []).forEach(function (o) { var ks = orderBrandKeys(o); if (!ks.length) none = true; ks.forEach(function (k) { seen[k] = 1; }); }); });
+  var std = BRANDS.filter(function (b) { return seen[b]; }), rest = Object.keys(seen).filter(function (b) { return BRANDS.indexOf(b) < 0; }).sort();
+  return std.concat(rest).map(function (b) { return [b, b]; }).concat(none ? [[Q_BRAND_NONE, 'Brand nahi']] : []);
+}
 // Meri queue date filter (client-side, by order_date; show_from still applies on the server)
 function addDays(d, n) { return new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10); }
 function qRange(k, d1, d2) {
@@ -851,6 +881,7 @@ function vQueue(v) {
     var list = roleKeepsBilledInQueue() ? raw : raw.filter(stillInWorkQueue);
     var k = LS.getItem('imw_qf') || '', d1 = LS.getItem('imw_qd1') || '', d2 = LS.getItem('imw_qd2') || '';
     var qs = LS.getItem('imw_qs') || '', dq = hq.d || '';
+    var qh = qHoldMode(LS.getItem('imw_qh') || ''), qb = LS.getItem('imw_qb') || ''; /* v56 */
     if (qs === 'billed') { qs = 'ready'; LS.setItem('imw_qs', qs); }
     var opts = [['', 'Sab dates'], ['today', 'Aaj'], ['yday', 'Kal'], ['week', 'Is hafte'], ['month', 'Is mahine'], ['date', 'Ek date'], ['range', 'From - To']];
     var billedOpts = [['last7', 'Last 7 days'], ['today', 'Aaj'], ['yday', 'Kal'], ['month', 'Is mahine'], ['date', 'Ek date'], ['range', 'From - To']];
@@ -860,6 +891,7 @@ function vQueue(v) {
       '<div class="row"><select id="qf"></select>' +
       '<input type="date" id="qd1" title="Date / From"><input type="date" id="qd2" title="To"></div>' +
       '<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><input id="qdl" placeholder="Dealer / customer search" style="flex:1;min-width:180px" list="qdl_list" autocomplete="off"><datalist id="qdl_list"></datalist></div>' +
+      '<div class="qhb" id="qhb"><div class="seg qhseg" id="qhold" role="group" aria-label="Hold filter"><span class="qhbl">Hold</span><button type="button" data-qh="">Sab</button><button type="button" data-qh="hold">Hold</button><button type="button" data-qh="not">Not hold</button></div><label class="qbsel"><span class="qhbl">Brand</span><select id="qb" aria-label="Brand"></select></label></div>' +
       '<div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px" id="qstages"></div>' +
       '<p class="small" id="qsum"></p><div id="qlst"></div>';
     function qStageOk(o, st) {
@@ -889,6 +921,13 @@ function vQueue(v) {
       $('qall').onchange = function () { var on = this.checked; f.forEach(function (o) { if (on) fwdSel[o.id] = 1; else delete fwdSel[o.id]; }); Array.prototype.forEach.call($('qlst').querySelectorAll('.qsel'), function (x) { x.checked = on && !!byId[Number(x.dataset.id)]; }); paint(); };
       $('qfwd').onclick = function () { var c = chosen(); if (!c.length) return toast('Order select karein', 'err'); openBulkForward(c, function () { fwdSel = {}; fwdSel._qs = qs; after(); }); };
       paint();
+    }
+    function qHBOk(o) { return qHoldOk(o, qh) && qBrandOk(o, qb); }
+    function qHBBits() {
+      var b = [];
+      if (qh) b.push(qh === 'hold' ? 'Hold' : 'Not hold');
+      if (qb) b.push('brand ' + h(qb === Q_BRAND_NONE ? 'nahi' : qb));
+      return b;
     }
     function qDealerOk(o, q) {
       if (!q) return true;
@@ -925,8 +964,8 @@ function vQueue(v) {
       q = String(q).toUpperCase();
       return (String(o.dealer_name || '') + ' ' + String(o.track_no || '') + ' ' + String(o.invoice_no || '') + ' ' + String(o.order_no || '') + ' ' + String(o.src_id || '')).toUpperCase().indexOf(q) >= 0;
     }
-    function billedShown() { return (billed.orders || []).filter(function (o) { return billedMatch(o, dq); }); }
-    function deliveredShown() { return (delivered.orders || []).filter(function (o) { return billedMatch(o, dq); }); }
+    function billedShown() { return (billed.orders || []).filter(function (o) { return billedMatch(o, dq) && qHBOk(o); }); }
+    function deliveredShown() { return (delivered.orders || []).filter(function (o) { return billedMatch(o, dq) && qHBOk(o); }); }
     function loadBilled(then) {
       var r = billedQRange(bk, bd1, bd2);
       call('billedOrders', { ready: 1, from: r[0], to: r[1] }).then(function (res) { applyBilled(res); if (then) then(); }).catch(function (e) { applyBilled({ error: e, orders: [], count: 0, from: r[0], to: r[1] }); if (then) then(); });
@@ -943,6 +982,7 @@ function vQueue(v) {
       var bits = ['Bill date ' + h(dmy(r[0]) || r[0]) + ' se ' + h(dmy(r[1]) || r[1]), 'naye bill pehle'];
       var rdy = lo.filter(function (o) { return o.stage === 'packed'; }).length;
       if (dq) bits.push('search "' + h(dq) + '"');
+      bits = bits.concat(qHBBits());
       var msg = billed.needDeploy
         ? 'Server update baaki hai — Ready for despatch ke liye Code_v36.gs deploy karein.'
         : (lo.length ? '<b>' + lo.length + '</b> orders pack ho chuke (<b>' + rdy + '</b> dispatch baaki). Billed par packing Packing chip se hoti hai.' : 'Is date range mein koi pack hua order nahi.');
@@ -960,6 +1000,7 @@ function vQueue(v) {
       $('qn').textContent = lo.length;
       var bits = ['Delivered date ' + h(dmy(r[0]) || r[0]) + ' se ' + h(dmy(r[1]) || r[1]), 'naye pehle'];
       if (dq) bits.push('search "' + h(dq) + '"');
+      bits = bits.concat(qHBBits());
       var msg = delivered.needDeploy
         ? 'Server update baaki hai — Delivered tab ke liye Code_v39.gs deploy karein.'
         : (lo.length ? '<b>' + lo.length + '</b> orders deliver ho chuke.' : 'Is date range mein koi delivered order nahi.');
@@ -969,6 +1010,20 @@ function vQueue(v) {
         csv(lo.map(function (o) { var t = parseBoxTypes(o); return { delivered_at: o.delivered_at, billed_at: o.billed_at, invoice_no: o.invoice_no, tracking_no: o.track_no, order: o.order_no || o.id, dealer: o.dealer_name, stage: o.stage, pcs: o.pcs, billed_value: o.billed_value, boxes: o.boxes || '', baby_boxes: t.baby_box || '', carton_boxes: t.carton || '', box_detail: formatBoxes(o) }; }), 'delivered');
       };
     }
+    /** v56: Hold segmented control + Brand dropdown. Brand options come from the orders loaded in this queue (all chips). */
+    function paintHB() {
+      Array.prototype.forEach.call(document.querySelectorAll('#qhold [data-qh]'), function (b) {
+        var on = b.getAttribute('data-qh') === qh; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      var opts = qBrandOptions([list, billed.orders, delivered.orders, cancelled.orders, (left && left.orders) || []]);
+      if (qb && !opts.some(function (x) { return x[0] === qb; })) opts.push([qb, qb === Q_BRAND_NONE ? 'Brand nahi' : qb]);
+      var sel = $('qb'), sig = qb + '|' + opts.map(function (x) { return x[0]; }).join('|');
+      if (sel && sel._sig !== sig) {
+        sel._sig = sig;
+        sel.innerHTML = '<option value="">Sab brands</option>' + opts.map(function (x) { return '<option value="' + h(x[0]) + '"' + (x[0] === qb ? ' selected' : '') + '>' + h(x[1]) + '</option>'; }).join('');
+        sel.value = qb;
+      }
+    }
     function draw() {
       syncDateRow();
       if (qs === 'ready' || qs === 'delivered') {
@@ -977,22 +1032,23 @@ function vQueue(v) {
         $('qdl_list').innerHTML = Object.keys(names).sort().map(function (n) { return '<option value="' + h(n) + '">'; }).join('');
       }
       var r = qRange(k, d1, d2), base = r ? list.filter(function (o) { var d = String(o.order_date || ''); return d >= r[0] && d <= r[1]; }) : list;
+      paintHB();
       if (qs !== 'billed') {
         var names = {};
         base.forEach(function (o) { if (o.dealer_name) names[o.dealer_name] = 1; });
         var nk = Object.keys(names).sort(), sig = nk.length + ':' + nk.join('|').length;
         if ($('qdl_list')._sig !== sig) { $('qdl_list')._sig = sig; $('qdl_list').innerHTML = nk.map(function (n) { return '<option value="' + h(n) + '">'; }).join(''); }
       }
-      var mid = base.filter(function (o) { return qDealerOk(o, dq); });
+      var mid = base.filter(function (o) { return qDealerOk(o, dq) && qHBOk(o); });
       var pairs = dupPairs != null ? dupPairs : dupPairsFromOrders(raw);
       var shownDups = dupGroupsInList(dupGroupList(pairs), mid);
       $('qstages').innerHTML = stageOpts.map(function (s) {
         var n, leftList = (left && left.orders) || [];
         if (s[0] === 'dup') n = shownDups.length;
-        else if (s[0] === 'pending_left') n = (dq ? leftList.filter(function (o) { return qDealerOk(o, dq); }) : leftList).length;
+        else if (s[0] === 'pending_left') n = leftList.filter(function (o) { return qDealerOk(o, dq) && qHBOk(o); }).length;
         else if (s[0] === 'ready') n = billedShown().length;
         else if (s[0] === 'delivered') n = deliveredShown().length;
-        else if (s[0] === 'cancelled') n = ((cancelled.orders || []).filter(function (o) { return qDealerOk(o, dq); })).length;
+        else if (s[0] === 'cancelled') n = ((cancelled.orders || []).filter(function (o) { return qDealerOk(o, dq) && qHBOk(o); })).length;
         else n = mid.filter(function (o) { return qStageOk(o, s[0]); }).length;
         return '<button type="button" class="sm' + (qs === s[0] ? ' primary' : ((s[0] === 'dup' || s[0] === 'pending_left') && n ? ' danger' : '')) + '" data-qs="' + s[0] + '">' + s[1] + ' (' + n + ')</button>';
       }).join('');
@@ -1002,10 +1058,11 @@ function vQueue(v) {
       var bits = [];
       if (qs !== 'billed' && r) bits.push('Order date ' + h(dmy(r[0] === '0000-00-00' ? '' : r[0]) || '...') + ' se ' + h(dmy(r[1] === '9999-12-31' ? '' : r[1]) || '...'));
       if (dq && qs !== 'billed') bits.push('dealer "' + h(dq) + '"');
+      if (qs !== 'billed') bits = bits.concat(qHBBits());
       if (qs === 'ready') { drawBilled(); return; }
       if (qs === 'delivered') { drawDelivered(); return; }
       if (qs === 'cancelled') {
-        var lo = (cancelled.orders || []).filter(function (o) { return qDealerOk(o, dq); });
+        var lo = (cancelled.orders || []).filter(function (o) { return qDealerOk(o, dq) && qHBOk(o); });
         $('qn').textContent = lo.length;
         $('qsum').innerHTML = (cancelled.needDeploy ? 'Server update baaki hai — Cancelled list ke liye Code_v53 deploy karein.' : '<b>' + lo.length + '</b> cancelled orders (last 60 din). Queue mein nahi aate, search yahan se.') + (lo.length ? ' <button type="button" class="sm" id="cnex">CSV</button>' : '');
         lazyList($('qlst'), lo, function (o) { return card(o); }, { empty: '<div class="card center muted">' + (cancelled.needDeploy ? 'Cancelled list server update ke baad chalegi.' : 'Koi cancelled order nahi.') + '</div>' });
@@ -1021,13 +1078,13 @@ function vQueue(v) {
         return;
       }
       if (qs === 'pending_left') {
-        var lo = ((left && left.orders) || []).filter(function (o) { return qDealerOk(o, dq); });
+        var lo = ((left && left.orders) || []).filter(function (o) { return qDealerOk(o, dq) && qHBOk(o); });
         $('qn').textContent = lo.length;
         S.leftAll = (left && left.orders) || [];
         var bulk = can('pendingexec') && hasPendingChild();
         $('qsum').innerHTML = (bits.length ? bits.join(' · ') + ': ' : '') + '<b>' + lo.length + '</b> orders with leftover pending, <b>' + pcs((dq ? lo : (left && left.orders) || []).reduce(function (a, o) { return a + (Number(o.pending_qty) || 0); }, 0)) + ' baaki</b>. ' + (hasPendingChild() ? 'Dealer / lines tick karke Execute pending dabayein: har dealer ka ek naya "Pending executed" order banega. Dealer filter upar ke dealer box se.' : 'Pending executed se yahi order picking queue mein wapas jaata hai — naya order nahi.');
-        if (bulk) { $('qlst').innerHTML = (lo.length ? pendingBulkHtml(lo) : '<div class="card center muted">Koi leftover pending nahi.</div>') + erpOnlyHtml(((left && left.erp_only) || []).filter(function (o) { return qDealerOk(o, dq); })); if (lo.length) bindPendingBulk($('qlst'), lo, function () { vQueue(v); }); return; }
-        $('qlst').innerHTML = (lo.length ? lo.map(leftoverCard).join('') : '<div class="card center muted">Koi leftover pending nahi.</div>') + erpOnlyHtml(((left && left.erp_only) || []).filter(function (o) { return qDealerOk(o, dq); }));
+        if (bulk) { $('qlst').innerHTML = (lo.length ? pendingBulkHtml(lo) : '<div class="card center muted">Koi leftover pending nahi.</div>') + erpOnlyHtml(((left && left.erp_only) || []).filter(function (o) { return qDealerOk(o, dq) && qHBOk(o); })); if (lo.length) bindPendingBulk($('qlst'), lo, function () { vQueue(v); }); return; }
+        $('qlst').innerHTML = (lo.length ? lo.map(leftoverCard).join('') : '<div class="card center muted">Koi leftover pending nahi.</div>') + erpOnlyHtml(((left && left.erp_only) || []).filter(function (o) { return qDealerOk(o, dq) && qHBOk(o); }));
         Array.prototype.forEach.call(v.querySelectorAll('[data-pex]'), function (b) { b.onclick = function () { var id = Number(b.getAttribute('data-pex')); var o = lo.filter(function (x) { return Number(x.id) === id; })[0]; if (o) openPendingExec(o, function () { vQueue(v); }); }; });
         return;
       }
@@ -1041,11 +1098,11 @@ function vQueue(v) {
         var openP = dealerPend.open || [];
         if (openP.length) pendHead = '<div class="card" style="border-color:var(--danger, #c0392b)"><h3>Is dealer ke leftover pending (' + openP.length + ')</h3><p class="small muted">' + (hasPendingChild() ? 'Execute pending se is dealer ka naya order banega.' : 'Pending executed se yahi order picking par jaayega.') + ' Combined baaki <b>' + pcs(dealerPend.remaining) + '</b>.</p>' + openP.map(leftoverCard).join('') + '</div>';
       }
-      $('qn').textContent = f.length + (r || dq || qs ? ' / ' + list.length : '');
+      $('qn').textContent = f.length + (r || dq || qs || qh || qb ? ' / ' + list.length : '');
       $('qsum').innerHTML = (bits.length ? bits.join(' · ') + ': ' : 'Sab: ') + '<b>' + f.length + '</b> orders, <b>' + pcs(tp) + '</b>' +
         (canMark ? ' · <button type="button" class="sm primary" id="qmd">Mark duplicate</button> <span class="small muted">2+ orders select karke mark karein</span>' : '') +
         (canFwd ? '<div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px;align-items:center"><label class="chk" style="margin:0"><input type="checkbox" id="qall"> Sab dikh rahe select karein (' + f.length + ')</label><button type="button" class="sm good" id="qfwd" disabled>➡ Forward</button></div>' : '');
-      lazyList($('qlst'), f, function (o) { var c = card(o, canMark || canFwd, qs === 'packing' ? packingDeliverBtn(o) : ''); return fwdSel[o.id] ? c.replace('class="qsel" data-id="' + o.id + '"', 'class="qsel" data-id="' + o.id + '" checked') : c; }, { head: pendHead, empty: pendHead ? '' : '<div class="card center muted">' + ((r || dq || qs) ? 'Is filter mein koi order nahi.' : 'Abhi koi kaam nahi. Pack ho chuke orders Ready for despatch tab mein hain.') + '</div>',
+      lazyList($('qlst'), f, function (o) { var c = card(o, canMark || canFwd, qs === 'packing' ? packingDeliverBtn(o) : ''); return fwdSel[o.id] ? c.replace('class="qsel" data-id="' + o.id + '"', 'class="qsel" data-id="' + o.id + '" checked') : c; }, { head: pendHead, empty: pendHead ? '' : '<div class="card center muted">' + ((r || dq || qs || qh || qb) ? 'Is filter mein koi order nahi.' : 'Abhi koi kaam nahi. Pack ho chuke orders Ready for despatch tab mein hain.') + '</div>',
         after: function (el) { if (qs === 'packing') bindDirectDeliver(el, f, function () { vQueue(v); }); } });
       if (canFwd) bindBulkFwd(f, function () { vQueue(v); });
       Array.prototype.forEach.call(v.querySelectorAll('[data-pex]'), function (b) { b.onclick = function () { var id = Number(b.getAttribute('data-pex')); var o = ((dealerPend && dealerPend.open) || []).filter(function (x) { return Number(x.id) === id; })[0]; if (o) openPendingExec(o, function () { vQueue(v); }); }; });
@@ -1080,6 +1137,10 @@ function vQueue(v) {
       dq = $('qdl') ? $('qdl').value.trim() : ''; S.qdq = dq;
       draw();
     }, 180);
+    Array.prototype.forEach.call(document.querySelectorAll('#qhold [data-qh]'), function (b) {
+      b.onclick = function () { qh = qHoldMode(b.getAttribute('data-qh')); LS.setItem('imw_qh', qh); fwdSel = {}; fwdSel._qs = qs; dlvSel = {}; draw(); };
+    });
+    $('qb').onchange = function () { qb = this.value; LS.setItem('imw_qb', qb); fwdSel = {}; fwdSel._qs = qs; dlvSel = {}; draw(); };
     draw(); bindSync(function () { vQueue(v); });
   });
 }
