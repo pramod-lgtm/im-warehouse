@@ -12,7 +12,7 @@ assert.deepEqual(orders.filter(ctx.isReadyStageO).map(o => o.stage), ['packed', 
 // stage chips: Picking/Checking/Billing/Packing/Ready for despatch
 const chip = { picking: 'allocated', checking: 'picked', billing: 'checked', packing: 'billed' };
 Object.keys(chip).forEach(k => assert.ok(src.indexOf("if (st === '" + k + "') return o.stage === '" + chip[k] + "'") >= 0, k));
-assert.ok(src.indexOf("['packing', 'Packing'], ['ready', 'Ready for despatch']") >= 0);
-assert.equal((src.match(/\['packing', 'Packing'\], \['ready', 'Ready for despatch'\]/g) || []).length, 2); // Meri queue + Store orders
+assert.ok(src.indexOf("['billing', 'Billing'], ['ready', 'Ready for despatch']") >= 0);
+assert.equal((src.match(/\['checkpack', 'Check & Pack'\], \['billing', 'Billing'\], \['ready', 'Ready for despatch'\]/g) || []).length, 2); // v57: Meri queue + Store orders, one Check & Pack chip
 assert.ok(!/'Bill ho chuka'\]/.test(src));
 console.log('ready_tab ok');

@@ -41,7 +41,7 @@ assert.deepEqual(orders.filter(ctx.isDeliveredStageO).map(o => o.stage), ['deliv
 
 assert.ok(src.indexOf("['delivered', 'Delivered']") >= 0);
 assert.equal((src.match(/\['delivered', 'Delivered'\]/g) || []).length, 2, 'Meri queue + Store orders');
-assert.ok(src.indexOf("['packing', 'Packing'], ['ready', 'Ready for despatch'], ['delivered', 'Delivered']") >= 0);
+assert.ok(src.indexOf("['checkpack', 'Check & Pack'], ['billing', 'Billing'], ['ready', 'Ready for despatch'], ['delivered', 'Delivered']") >= 0);
 assert.ok(src.indexOf("function drawDelivered()") >= 0);
 assert.ok((src.match(/function drawDelivered\(\)/g) || []).length === 2);
 assert.ok(src.indexOf("billedOrders', { delivered: 1") >= 0 || src.indexOf('billedOrders\', { delivered: 1') >= 0 || src.indexOf("delivered: 1, from:") >= 0 || src.indexOf("{ delivered: 1") >= 0);
