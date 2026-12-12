@@ -134,7 +134,18 @@ function hasMyBulk() { return feat('my_bulk'); }
 function isCP(r) { r = r || role(); return r === 'checker' || r === 'packer'; }
 function nameKey(s) { return String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, ''); }
 /** Same rule as backend userIs_: by id when present, else exact name / username. */
-function meIs(id, name) { var u = S.user; if (!u) return false; if (id !== '' && id != null && isFinite(Number(id))) return Number(id) === Number(u.id); var k = nameKey(name); return !!k && (k === nameKey(u.name) || k === nameKey(u.username)); }
+function meIs(id, name) {
+  var u = S.user; if (!u) return false;
+  var k = nameKey(name), nameMe = !!k && (k === nameKey(u.name) || k === nameKey(u.username));
+  if (!(id !== '' && id != null && isFinite(Number(id)))) return nameMe;
+  var idMe = Number(id) === Number(u.id); if (!k) return idMe;
+  /* v61: id AND name present. A stale id (picker_id = Jeeva but picker_name = Arun) must not leak the order to the old login: when the name belongs to ANOTHER login, trust the name (same as backend userIs_). */
+  var us = (S.m && S.m.users) || [];
+  if (idMe) return nameMe || !us.some(function (x) { return Number(x.id) !== Number(u.id) && (nameKey(x.name) === k || nameKey(x.username) === k); });
+  if (!nameMe) return false;
+  var idu = us.filter(function (x) { return Number(x.id) === Number(id); })[0];
+  return !(idu && (k === nameKey(idu.name) || k === nameKey(idu.username)));
+}
 function myPunch(o) { return !!o && o.stage === 'new' && !!Number(o.needs_punch) && (o.punch_user_id ? Number(o.punch_user_id) === Number(S.user && S.user.id) : meIs('', o.punch_name)); }
 /** Login (user) by exact name, preferring roles. */
 function userByName(nm, roles) { var k = nameKey(nm); if (!k || !S.m) return null; if (roles && hasInterchange() && roles.some(function (x) { return PC_ROLES.indexOf(x) >= 0; })) roles = PC_ROLES; /* v59 */ var m = (S.m.users || []).filter(function (u) { return nameKey(u.name) === k; }); var r = m.filter(function (u) { return !roles || roles.indexOf(u.role) >= 0; }); return r[0] || m[0] || null; }
@@ -151,9 +162,17 @@ function hasId(v) { return v !== '' && v != null && isFinite(Number(v)); }
 /** I am the assigned picker of this order (id first, else exact name) - same rule as backend isAssignedPicker. */
 function amPicker(o) { return !!o && meIs(o.picker_id, o.picker_name); }
 /** I am the assigned Checker & Packer (id first, else name; an old billed order also matches packer_name) - same rule as backend isAssignedCP. */
-function amCP(o) { if (!o) return false; if (hasId(o.checker_id)) return Number(o.checker_id) === Number(S.user && S.user.id); return meIs('', o.checker_name) || (o.stage === 'billed' && meIs('', o.packer_name)); }
+function amCP(o) { if (!o) return false; if (hasId(o.checker_id)) return meIs(o.checker_id, o.checker_name); return meIs('', o.checker_name) || (o.stage === 'billed' && meIs('', o.packer_name)); }
 /** Picker / checker / packer login: may only act on the step it is assigned to on THIS order (pick = picker, check / pack = Checker & Packer). */
-function pcStepMine(nx, o) { if (!isPC() || !strictQ()) return true; if (nx === 'pick') return amPicker(o); if (nx === 'check' || nx === 'pack') return amCP(o); return true; }
+/** v61: the biller login named on the order (biller_name; exact name, else first word), or null = open to every biller. Same rule as backend billerAssignee_. */
+function billerAssignee(o) { var k = nameKey(o && o.biller_name); if (!k) return null; var bs = ((S.m && S.m.users) || []).filter(function (u) { return u.role === 'biller'; }); var ex = bs.filter(function (u) { return nameKey(u.name) === k || nameKey(u.username) === k; }); var pool = ex.length ? ex : bs.filter(function (u) { return nameKey(String(u.name || '').trim().split(/\s+/)[0]) === k; }); return pool[0] || null; }
+function amBillerOk(o) { var b = billerAssignee(o); return !b || Number(b.id) === Number(S.user && S.user.id); }
+function hasPunchQty() { return feat('punch_pickup_qty'); }
+function hasStrictFlow() { return feat('strict_flow'); }
+/** v61: Pickup qty badge for Allocate / Picking cards (Punching entered it). */
+function puBadge(o) { if (!hasPunchQty() || !o || !hasId(o.pickup_qty) || (o.stage !== 'punched' && o.stage !== 'allocated')) return ''; return '<div class="small pu-b"><b>📦 Pickup qty: ' + h(o.pickup_qty) + '</b> / Ord: ' + h(o.pcs) + '</div>'; }
+function puAllocNote(o) { return hasPunchQty() && hasId(o.pickup_qty) ? '<p class="small pu-note">📦 Punching ne <b>Pickup qty ' + h(o.pickup_qty) + '</b> (Ord: ' + h(o.pcs) + ') bataya hai. Picker ko yahi qty dikhegi.</p>' : ''; }
+function pcStepMine(nx, o) { if (nx === 'bill' && role() === 'biller' && hasStrictFlow()) return amBillerOk(o); if (!isPC() || !strictQ()) return true; if (nx === 'pick') return amPicker(o); if (nx === 'check' || nx === 'pack') return amCP(o); return true; }
 function stepRoles(nx) { return hasInterchange() ? STEP_ROLES[nx] : STEP_ROLES_V58[nx]; }
 /** Which head of Meri queue an order is in for this P/C/P login: 'pick' (Picking), 'cp' (Check & Pack) or ''. */
 function pcHeadOf(o) { if (!o || Number(o.hold)) return ''; if (o.stage === 'allocated' && amPicker(o)) return 'pick'; if ((o.stage === 'picked' || o.stage === 'billed') && amCP(o)) return 'cp'; return ''; }
@@ -604,7 +623,7 @@ function cardInner(o) {
   return '<div class="row"><b><a href="#/o/' + o.id + '" style="color:inherit;text-decoration:none">' + trk(o) + h(ono(o)) + '</a> ' + dealerLinkHtml(o) + '</b><span class="pills">' + pill(o) + badges(o) + '</span></div>' +
     '<div class="small">' + slaBadge(o) + '</div><div class="small muted">' + h(dmy(o.order_date)) + ' • ' + (o.zone ? '<b>' + h(o.zone) + '</b> / ' : '') + h(o.area || 'area ?') + (o.route ? ' • ' + h(o.route) : '') + (o.beat_day ? ' • beat ' + h(o.beat_day) : '') + (o.salesman ? ' • ' + h(o.salesman) : '') + (o.taken_by ? ' • liya: ' + h(o.taken_by) : '') + (o.expected_date ? ' • exp ' + h(dmy(o.expected_date)) : '') + (o.plan_delivery_date ? ' • plan ' + h(dmy(o.plan_delivery_date)) + (o.plan_van ? ' ' + h(o.plan_van) : '') : '') + '</div>' +
     '<div class="small">' + (o.lines || []).map(function (l) { return h(l.brand) + ' ' + pcs(l.ordered_qty); }).join(' + ') + ((o.lines || []).length > 1 ? ' = <b>' + pcs(o.pcs) + '</b>' : '') +
-    [['Punch', o.punch_name], ['P', o.picker_name], ['C', o.checker_name], ['B', o.biller_name], ['Pk', o.packer_name]].filter(function (x) { return x[1]; }).map(function (x) { return ' • ' + x[0] + ': ' + h(x[1]); }).join('') + (o.invoice_no ? ' • Inv ' + h(o.invoice_no) : '') + (o.vehicle || o.delivery_mode ? ' • ' + h(o.vehicle || o.delivery_mode) : '') + (formatBoxes(o) ? ' • ' + h(formatBoxes(o)) : '') + '</div>' +
+    [['Punch', o.punch_name], ['P', o.picker_name], ['C', o.checker_name], ['B', o.biller_name], ['Pk', o.packer_name]].filter(function (x) { return x[1]; }).map(function (x) { return ' • ' + x[0] + ': ' + h(x[1]); }).join('') + (o.invoice_no ? ' • Inv ' + h(o.invoice_no) : '') + (o.vehicle || o.delivery_mode ? ' • ' + h(o.vehicle || o.delivery_mode) : '') + (formatBoxes(o) ? ' • ' + h(formatBoxes(o)) : '') + '</div>' + puBadge(o) +
     (Number(o.hold) ? '<div class="small short">Hold: ' + h(o.hold_reason) + ' ' + h(o.hold_note) + '</div>' : '') + (o.stage === 'cancelled' ? '<div class="small short">Cancel: ' + h(o.cancel_reason) + '</div>' : '') + pendingWarnHtml(o) + erpPendHtml(o);
 }
 function card(o, sel, extra) {
@@ -1603,16 +1622,18 @@ function punchOk(o) { return !!o && o.stage === 'new' && !!Number(o.needs_punch)
 function openBulkPunch(orders, after) {
   var okL = orders.filter(punchOk), held = orders.filter(function (o) { return o.stage === 'new' && !!Number(o.hold); }), rest = orders.filter(function (o) { return okL.indexOf(o) < 0 && held.indexOf(o) < 0; });
   var brands = function (o) { return (o.lines || []).map(function (l) { return h(l.brand); }).join(' + '); };
-  var d = sheet('<h3>Bulk punch (' + okL.length + ' orders)</h3><p class="small muted">Jo orders punch ho chuke hain unhe ek saath Punching se <b>Allocate</b> par bhejein (manager picker allocate karega). Order ka punch record single punch jaisa hi banta hai.</p>' +
+  var puOn = hasPunchQty() && okL.some(function (o) { return (o.lines || []).some(function (l) { return l.id != null && l.id !== ''; }); }); /* v61: Pickup qty per line (needs Code_v58) */
+  var d = sheet('<h3>Bulk punch (' + okL.length + ' orders)</h3><p class="small muted">Jo orders punch ho chuke hain unhe ek saath Punching se <b>Allocate</b> par bhejein (manager picker allocate karega). ' + (puOn ? '<b>Pickup qty</b> har line ki neeche bharein (default = order qty); Picker ko yahi qty dikhegi. ' : '') + 'Order ka punch record single punch jaisa hi banta hai.</p>' +
     (held.length ? '<p class="small short">⛔ ' + held.length + ' order HOLD par hain, punch NAHI honge.</p>' : '') +
     (rest.length ? '<p class="small muted">' + rest.length + ' order ab Punching mein nahi hain (skip).</p>' : '') +
-    '<div class="small bpu-list" id="bpu_list">' + okL.map(function (o) { return '<div>• ' + h(o.track_no || o.order_no || '#' + o.id) + ' <b>' + h(o.dealer_name) + '</b> <span class="muted">' + brands(o) + ' ' + pcs(o.pcs) + '</span></div>'; }).join('') + '</div>' +
+    '<div class="small bpu-list" id="bpu_list">' + okL.map(function (o) { return '<div class="bpu-o" data-oid="' + o.id + '">• ' + h(o.track_no || o.order_no || '#' + o.id) + ' <b>' + h(o.dealer_name) + '</b> <span class="muted">' + brands(o) + ' ' + pcs(o.pcs) + '</span>' + (puOn ? (o.lines || []).map(function (l) { return l.id != null && l.id !== '' ? '<div class="bpu-l">' + h(l.brand) + ' ord ' + h(l.ordered_qty) + ' → <b>Pickup</b> <input class="bpu-q" type="number" min="0"' + (l.ordered_qty !== '' ? ' max="' + h(l.ordered_qty) + '"' : '') + ' data-o="' + o.id + '" data-l="' + l.id + '" data-ord="' + h(l.ordered_qty) + '" value="' + h(l.ordered_qty) + '" style="width:72px;padding:4px"></div>' : ''; }).join('') : '') + '</div>'; }).join('') + '</div>' +
     whoSel('bpu_done', 'biller', S.user.name, 'Kisne punch kiya (sab ke liye)') +
     '<label>Common remark / ref (optional)</label><input id="bpu_note" maxlength="200" placeholder="jaise ERP punch ref">' +
     '<button class="good big" id="bpu_go" style="margin-top:10px"' + (okL.length ? '' : ' disabled') + '>✔ ' + okL.length + ' punch karke Allocate par bhejein</button>');
   $('bpu_go').onclick = function () {
     var b = this, p = { ids: okL.concat(held).map(function (o) { return o.id; }), stages: {} }, dn = whoVal('bpu_done'), nt = val('bpu_note').trim();
     okL.concat(held).forEach(function (o) { p.stages[o.id] = o.stage; });
+    if (puOn) { var per = {}, pe = ''; Array.prototype.forEach.call(document.querySelectorAll('.bpu-q'), function (i) { var raw = String(i.value).trim(), ord = i.dataset.ord === '' ? NaN : Number(i.dataset.ord); if (raw === '') return; var qv = Number(raw); if (!isFinite(qv) || qv < 0) pe = 'Pickup qty galat hai'; else if (isFinite(ord) && qv > ord) pe = 'Pickup qty order qty (' + ord + ') se zyada nahi ho sakti'; if (isFinite(ord) && qv === ord) return; (per[i.dataset.o] = per[i.dataset.o] || { pickup: {} }).pickup[i.dataset.l] = qv; }); if (pe) return toast(pe, 'err'); if (Object.keys(per).length) p.per = per; }
     if (dn) p.done_by = dn; if (nt) p.note = nt;
     if (!confirm(okL.length + ' orders punch karke Allocate par bhejein?' + (held.length ? '\n' + held.length + ' HOLD wale skip honge.' : ''))) return;
     b.disabled = true;
@@ -1650,7 +1671,8 @@ function wlWho(o, st) {
   else if (st === 'checkpack') { id = o.checker_id; nm = o.checker_name || o.packer_name; }
   else if (st === 'billing') { nm = o.biller_name; }
   else return null;
-  var u = hasId(id) ? wlUserById(id) : (String(nm || '').trim() ? userByName(nm) : null);
+  var u = hasId(id) ? wlUserById(id) : null, nu = String(nm || '').trim() ? userByName(nm) : null;
+  if (!hasId(id)) u = nu; else if (nu && (!u || (Number(u.id) !== Number(nu.id) && nameKey(u.name) !== nameKey(nm) && nameKey(u.username) !== nameKey(nm)))) u = nu; /* v61: a stale id loses to a name that belongs to another login */
   if (u) return { key: 'u' + u.id, name: u.name, role: u.role };
   nm = String(nm || '').trim();
   return nm ? { key: 'n:' + nameKey(nm), name: nm, role: '' } : null;
@@ -1702,7 +1724,7 @@ function wlCard(r) {
     html += '<div class="wl-ol">' + (os.length ? os.slice(0, 200).map(function (x) {
       var o = x.o, age = wlAge(o), lbl = (WL_ST.filter(function (s) { return s[0] === x.st; })[0] || [0, x.st])[1];
       return '<a class="wl-o" href="#/o/' + o.id + '"><div><b>' + h(o.dealer_name || 'Dealer ?') + '</b> <span class="pill src">' + h(lbl) + '</span>' + (Number(o.hold) ? ' <span class="pill st-hold">HOLD</span>' : '') + '</div>' +
-        '<div class="small muted">' + ((o.lines || []).map(function (l) { return h(l.brand); }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }).join(' + ') || 'brand ?') + ' • ' + h(o.track_no || o.order_no || '#' + o.id) + ' • ' + h(dmy(o.order_date)) + (age == null ? '' : ' • <span' + (age >= 3 ? ' class="short"' : '') + '>' + (age ? age + ' din' : 'aaj') + '</span>') + ' • ' + pcs(o.pcs) + '</div></a>';
+        '<div class="small muted">' + ((o.lines || []).map(function (l) { return h(l.brand); }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }).join(' + ') || 'brand ?') + ' • ' + h(o.track_no || o.order_no || '#' + o.id) + ' • ' + h(dmy(o.order_date)) + (age == null ? '' : ' • <span' + (age >= 3 ? ' class="short"' : '') + '>' + (age ? age + ' din' : 'aaj') + '</span>') + ' • ' + pcs(o.pcs) + (hasId(o.pickup_qty) && (x.st === 'picking' || x.st === 'allocate') ? ' • <b>pickup ' + h(o.pickup_qty) + '</b>' : '') + '</div></a>';
     }).join('') + (os.length > 200 ? '<div class="small muted">Pehle 200 orders dikh rahe hain (' + os.length + ').</div>' : '') : '<div class="small muted" style="padding:8px 0">Is stage mein koi order nahi.</div>') + '</div>';
   }
   return html + '</div>';
@@ -1841,25 +1863,29 @@ function vOrder(v, id) {
       return '<li class="' + (done ? 'done' : (i === si ? 'now' : '')) + '"><b>' + s[3] + '</b>' + extra + '<div class="small muted">' + (done ? tm(o[s[1]]) + ' • ' + (nm && s[0] !== 'allocate' ? 'Done by <b>' + h(nm) + '</b> (login: ' + h(o[s[2]]) + ')' : h(o[s[2]])) : 'Pending' + (nm && s[0] !== 'allocate' ? ' • assigned ' + h(nm) : '')) + '</div></li>';
     }).join('') + '</ul>';
     var planBy = {};
+    var puEdit = hasPunchQty() && nx === 'punch' && !!mine, puShow = hasPunchQty() && (puEdit || hasId(o.pickup_qty) || (o.lines || []).some(function (l) { return hasId(l.pickup_qty); })); /* v61 Pickup qty column */
+    var puTd = function (l) { return puShow ? '<td>' + (puEdit ? '<input class="pu" data-id="' + l.id + '" data-max="' + h(l.ordered_qty) + '" type="number" min="0"' + (l.ordered_qty !== '' ? ' max="' + h(l.ordered_qty) + '"' : '') + ' value="' + h(l.ordered_qty) + '" style="width:80px;padding:6px">' : (hasId(l.pickup_qty) ? '<b>' + h(l.pickup_qty) + '</b>' : '')) + '</td>' : ''; };
     if (cyc) (cyc.lines || []).forEach(function (l) { planBy[String(l.line_id)] = (l.planned_qty !== '' && l.planned_qty != null) ? Number(l.planned_qty) : Number(l.qty || 0); });
-    var lines = '<div class="tw"><table><tr><th>Brand / item</th><th>Order (pcs)</th><th>Picked (pcs)</th><th>Short</th>' + (cyc ? '<th>Is cycle leftover</th>' : '') + '</tr>' + o.lines.map(function (l) {
+    var lines = '<div class="tw"><table><tr><th>Brand / item</th><th>Order (pcs)</th>' + (puShow ? '<th>Pickup (pcs)</th>' : '') + '<th>Picked (pcs)</th><th>Short</th>' + (cyc ? '<th>Is cycle leftover</th>' : '') + '</tr>' + o.lines.map(function (l) {
       var sh = l.picked_qty !== '' && l.ordered_qty !== '' ? Math.max(0, l.ordered_qty - l.picked_qty) : '';
       var plan = planBy[String(l.id)];
-      var pickVal = cyc ? (plan || 0) : l.ordered_qty;
+      var pickVal = cyc ? (plan || 0) : (hasPunchQty() && hasId(l.pickup_qty) ? l.pickup_qty : l.ordered_qty);
       var pickCell = (nx === 'pick' && mine && (!cyc || plan > 0)) ? '<input class="pq" data-id="' + l.id + '" type="number" min="0"' + (cyc ? ' max="' + plan + '"' : '') + ' value="' + h(pickVal) + '" style="width:80px;padding:6px">' : (cyc && plan > 0 ? h(plan) : h(l.picked_qty));
-      return '<tr><td>' + h(l.brand) + (l.item ? ' ' + h(l.item) : '') + '</td><td>' + (isMgr() && o.stage !== 'dispatched' && o.stage !== 'delivered' && !o.picked_at && !cyc ? '<input class="oq" data-id="' + l.id + '" type="number" min="0" value="' + h(l.ordered_qty) + '" style="width:80px;padding:6px">' : h(l.ordered_qty)) + '</td><td>' +
+      return '<tr><td>' + h(l.brand) + (l.item ? ' ' + h(l.item) : '') + '</td><td>' + (isMgr() && o.stage !== 'dispatched' && o.stage !== 'delivered' && !o.picked_at && !cyc ? '<input class="oq" data-id="' + l.id + '" type="number" min="0" value="' + h(l.ordered_qty) + '" style="width:80px;padding:6px">' : h(l.ordered_qty)) + '</td>' + puTd(l) + '<td>' +
         pickCell + '</td><td class="short">' + (sh || '') + '</td>' + (cyc ? '<td>' + (plan > 0 ? pcs(plan) : '—') + '</td>' : '') + '</tr>';
-    }).join('') + '<tr><th>Total</th><th>' + pcs(o.pcs) + '</th><th>' + (o.picked_at ? pcs(o.picked_qty) : '') + '</th><th></th>' + (cyc ? '<th>' + pcs(cyc.planned_qty || cyc.qty) + '</th>' : '') + '</tr></table></div>' + (isMgr() && !o.picked_at && !cyc ? '<button class="sm" id="saveq">Order qty save</button>' : '') +
+    }).join('') + '<tr><th>Total</th><th>' + pcs(o.pcs) + '</th>' + (puShow ? '<th>' + (hasId(o.pickup_qty) ? pcs(o.pickup_qty) : '') + '</th>' : '') + '<th>' + (o.picked_at ? pcs(o.picked_qty) : '') + '</th><th></th>' + (cyc ? '<th>' + pcs(cyc.planned_qty || cyc.qty) + '</th>' : '') + '</tr></table></div>' + (isMgr() && !o.picked_at && !cyc ? '<button class="sm" id="saveq">Order qty save</button>' : '') +
       (cyc ? '<p class="small muted" style="margin-top:6px">Leftover cycle: pehli pick qty (upar) same rehti hai. Is cycle mein sirf leftover column pick hota hai.</p>' : '') +
       (canAdminQtyEdit(o, cyc) ? '<button class="sm" id="aqe" style="margin-top:8px">✏️ Edit qty (admin)</button>' : '');
     var act = '';
     if (mine) {
-      if (nx === 'allocate') act = '<div class="grid2"><div>' + whoSel('w_picker', 'picker', o.picker_name, 'Pick kaun karega') + '</div><div>' + (hasCheckPack() ? cpSel('w_checker', o.checker_name) : whoSel('w_checker', 'checker', o.checker_name, 'Check kaun karega')) + '</div><div>' + whoSel('w_biller', 'biller', o.biller_name, 'Bill kaun karega') + '</div>' + (hasCheckPack() ? '' : '<div>' + whoSel('w_packer', 'packer', o.packer_name, 'Pack kaun karega') + '</div>') + '</div><p class="small short" id="w_warn"></p>';
+      if (nx === 'allocate') act = puAllocNote(o) + '<div class="grid2"><div>' + whoSel('w_picker', 'picker', o.picker_name, 'Pick kaun karega') + '</div><div>' + (hasCheckPack() ? cpSel('w_checker', o.checker_name) : whoSel('w_checker', 'checker', o.checker_name, 'Check kaun karega')) + '</div><div>' + whoSel('w_biller', 'biller', o.biller_name, 'Bill kaun karega') + '</div>' + (hasCheckPack() ? '' : '<div>' + whoSel('w_packer', 'packer', o.packer_name, 'Pack kaun karega') + '</div>') + '</div><p class="small short" id="w_warn"></p>';
       else act = whoSel('w_done', STEP_ROLE[nx][0], o[STEP_ROLE[nx][1]] || (role() === STEP_ROLE[nx][0] || (hasInterchange() && isPC() && (nx === 'pick' || nx === 'check' || nx === 'pack')) ? S.user.name : ''), 'Kisne kiya (naam)');
       if (nx === 'bill') act += (hasMultiInv() ? '<label>Invoice(s)' + (cyc ? ' (is leftover cycle ke)' : '') + ' <span class="small muted">ek order ke kai invoice hon to "+ Invoice add" dabayein</span></label>' + invEditorHtml('ob_inv', cyc ? [{ qty: cyc.qty || cyc.planned_qty }] : (o.invoice_no ? invListOf(o) : [{ qty: o.picked_qty }]), cyc ? (cyc.qty || cyc.planned_qty) : o.picked_qty) : '<div class="grid2"><div><label>Invoice no' + (cyc ? ' (is leftover cycle ka)' : '') + '</label><input id="inv"></div><div><label>Billed qty (pcs)</label><input id="bq" type="number" value="' + h(cyc ? (cyc.qty || cyc.planned_qty) : o.picked_qty) + '"></div></div>') + (cyc && o.invoice_no ? '<p class="small muted">Pehla invoice ' + h(o.invoice_no) + ' nahi badlega. Yeh naya bill is cycle par lagega.</p>' : '') + (isStore(o) ? photoInputs({ pending: o.photo_pending_id }, [['pending', 'Pending page']]) : '');
       if (nx === 'pack') act += packBoxFormHtml();
       if (nx === 'check' && hasCP2()) act += packBoxFormHtml() + '<p class="small muted">Check ke saath pack: box type + ginti (Trylo mein khali chhod sakte hain).</p>';
       if (nx === 'pick' && hasCheckPack()) act += cpSel('w_cp', o.checker_name || o.packer_name, 'Pick ke baad Checker & Packer ko bhejein');
+      if (nx === 'pick' && hasPunchQty() && hasId(o.pickup_qty)) act = '<p class="small pu-note">📦 <b>Pickup qty: ' + h(o.pickup_qty) + '</b> / Ord: ' + h(o.pcs) + ' pcs (Punching ne bataya). Picked qty pehle se bhari hai, zaroorat ho to badlein.</p>' + act;
+      if (nx === 'punch' && hasPunchQty()) act = '<p class="small pu-note">📦 Items mein har line ki <b>Pickup qty</b> bharein (default = order qty). Punch ke baad order <b>Allocate</b> par jayega; manager picker chunega aur Picker ko yahi qty dikhegi.</p>' + act;
       act += '<button class="good big" id="stepb" style="margin-top:10px">✔ ' + STEPS.filter(function (s) { return s[0] === nx; })[0][3] + ' confirm</button>';
     }
     if (canUseDirectDeliver(o)) {
@@ -1893,6 +1919,7 @@ function vOrder(v, id) {
         d.checker_name = whoVal('w_checker'); d.biller_name = whoVal('w_biller'); d.packer_name = $('w_packer') ? whoVal('w_packer') : d.checker_name;
         if (hasCheckPack() && d.checker_name) cpPayload(d.checker_name, d);
       } else { d.done_by = whoVal('w_done'); if (!d.done_by) return toast('Naam chunein (kisne kiya)', 'err'); }
+      if (nx === 'punch' && hasPunchQty()) { var pkm = {}, pkE = ''; Array.prototype.forEach.call(document.querySelectorAll('.pu'), function (i) { var raw = String(i.value).trim(), mx = i.dataset.max === '' ? NaN : Number(i.dataset.max); if (raw === '') return; var qv = Number(raw); if (!isFinite(qv) || qv < 0) pkE = 'Pickup qty galat hai'; else if (isFinite(mx) && qv > mx) pkE = 'Pickup qty order qty (' + mx + ') se zyada nahi ho sakti'; pkm[i.dataset.id] = qv; }); if (pkE) return toast(pkE, 'err'); d.pickup = pkm; } /* v61 */
       if (nx === 'pick' && $('w_cp')) { var cpn = whoVal('w_cp'); if (!cpn) return toast('Checker & Packer chunein', 'err'); d.cp_name = cpn; cpPayload(cpn, d); }
       if (nx === 'pick') { d.picked = {}; Array.prototype.forEach.call(document.querySelectorAll('.pq'), function (i) { d.picked[i.dataset.id] = i.value; }); }
       if (nx === 'bill') {
@@ -1913,7 +1940,7 @@ function vOrder(v, id) {
         if (bx.error) return toast(bx.error, 'err');
         d.boxes = bx.boxes; d.baby_boxes = bx.baby_box; d.carton_boxes = bx.carton; d.box_types = bx.box_types;
       }
-      function goStep() { return call('step', d).then(function () { toast('Ho gaya ✔'); if (nx === 'pick' && isPC()) return goNextPick(o.id); /* v57 auto next */ vOrder(v, id); }).catch(function (e) { if (b) b.disabled = false; fail(e); }); }
+      function goStep() { return call('step', d).then(function (rr) { toast(nx === 'punch' && rr && hasId(rr.pickup_qty) ? 'Punch ho gaya ✔ • pickup ' + rr.pickup_qty + ' pcs → Allocate' : 'Ho gaya ✔'); if (nx === 'pick' && isPC()) return goNextPick(o.id); /* v57 auto next */ vOrder(v, id); }).catch(function (e) { if (b) b.disabled = false; fail(e); }); }
       if (nx === 'bill' && isStore(o)) {
         var bpp = billPhotos.pending || [];
         if (!bpp.length && !o.photo_pending_id) return toast('Pending page ki photo lagayein', 'err');

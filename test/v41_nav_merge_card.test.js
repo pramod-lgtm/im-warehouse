@@ -33,7 +33,7 @@ ctx.role = () => ctx.R;
 ctx.isAdmin = () => ctx.R === 'admin';
 vm.createContext(ctx);
 const fns = ['can', 'navItemsFor', 'mergeOk', 'deleteReasonOk', 'buildMergeRequest',
-  'card', 'cardInner', 'pendingWarnHtml', 'erpPendHtml', 'h', 'pcs', 'formatBoxes', 'parseBoxTypes', 'dmy', 'slaBadge', 'tm', 'left', 'mins', 'slaNow',
+  'card', 'cardInner', 'puBadge', 'hasPunchQty', 'hasId', 'feat', 'pendingWarnHtml', 'erpPendHtml', 'h', 'pcs', 'formatBoxes', 'parseBoxTypes', 'dmy', 'slaBadge', 'tm', 'left', 'mins', 'slaNow',
   'badges', 'planBadge', 'srcOf', 'pill', 'stageLbl', 'dealerLinkHtml', 'dealerHref', 'isCurrentDealerFilter', 'hashQuery', 'ono', 'trk', 'pcTag', 'pcHeadOf', 'amPicker', 'amCP', 'meIs', 'nameKey', 'hasId', 'isPC', 'hasInterchange', 'feat'];
 vm.runInContext(grabVar('PC_ROLES') + grabVar('NAV') + grabVar('NAV_PRIMARY') + fns.map(grab).join('\n'), ctx);
 

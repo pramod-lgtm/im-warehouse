@@ -146,6 +146,15 @@ Ask (Pramod, 11 Dec 2026): Trylo orders auto to punching with Naveen, Checker an
 
 Frontend sw **im-warehouse-v57**. Backend `/workspace/im-warehouse/workflow-v54/Code_v54.txt` (schema 29: Orders.checker_id, Orders.punch_user_id, Bills.brand appended). Old backend: v57 works like v56 (no bulk pick, separate Check / Pack dropdowns).
 
+## v61 (12 Dec 2026), pairs with backend Code_v58
+
+Service worker cache v61. Trylo workflow (Pramod): **Punching -> Allocate -> Picking -> Check & Pack -> Billing**. C9 / non-Trylo skip Punching (Allocate -> Picking). No allocation or team pre-assign exists while a Trylo order is still in Punching.
+
+- **Pickup qty at Punching:** the punch page has a Pickup (pcs) input per line (default = ordered qty, 0..ordered). Bulk punch sheet has the same per-line inputs. Punching always pushes to Allocate; the qty stays on the order + lines.
+- **Picker sees it:** Allocate / Picking cards show "Pickup qty: 8 / Ord: 10"; the Picking page has a Pickup (pcs) column, a note, and the picked-qty inputs are prefilled with the pickup qty (else the ordered qty). The Allocate form shows a note with the qty.
+- **Strict visibility:** `meIs` / `amCP` / User Workload ignore a stale picker_id / checker_id when the (non-empty) name belongs to another login; a biller named on the order is the only biller who gets the Bill step (open to all billers when none / no login).
+- Needs Code_v58 (features.punch_pickup_qty, strict_flow); with Code_v57 the pickup UI is hidden and everything works as v60.
+
 ## v60 (12 Dec 2026), pairs with backend Code_v57
 
 Two additions for Pramod (admin / warehouse manager), service worker cache v60.
