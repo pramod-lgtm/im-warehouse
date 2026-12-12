@@ -336,7 +336,7 @@ function lazyList(el, items, toHtml, opt) {
 }
 // ---------------- router
 function go(p) { if (location.hash !== '#' + p) location.hash = '#' + p; else route(); }
-var NAV = [['/q', '📋', 'Meri queue', null], ['/sq', '🛍️', 'Store orders', null], ['/all', '🏬', 'Sab orders', 'view'], ['/merge', '🔗', 'Merge', 'merge'], ['/dup', '⚠️', 'Duplicates', 'view'], ['/cl', '📍', 'Cluster', 'view'], ['/dl', '🏪', 'Dealers', 'view'], ['/bills', '🧾', 'Billing', 'bills'], ['/disp', '🚚', 'Delivery', 'delivery'], ['/kal', '🚐', 'Kal delivery', 'delivery'], ['/van', '🗺️', 'Van plan', 'routes'], ['/dash', '📊', 'Dashboard', 'view'], ['/perf', '📈', 'Performance', 'view'], ['/ful', '📦', 'Fulfilment', 'view'], ['/mis', '📅', 'Monthwise MIS', 'view'], ['/hl', '⛔', 'Hold list', 'holdmgr'], ['/po', '🏭', 'Supplier PO', 'po'], ['/oo', '🛒', 'Online orders', 'oo'], ['/rp', '↩️', 'Return pickups', 'rp'], ['/arch', '🗄️', 'Archive', 'pendingexec'], ['/dellog', '🗑️', 'Delete log', 'manage'], ['/admin', '⚙️', 'Admin', 'manage']];
+var NAV = [['/q', '📋', 'Meri queue', null], ['/sq', '🛍️', 'Store orders', null], ['/all', '🏬', 'Sab orders', 'view'], ['/wl', '👥', 'User workload', 'view'], ['/merge', '🔗', 'Merge', 'merge'], ['/dup', '⚠️', 'Duplicates', 'view'], ['/cl', '📍', 'Cluster', 'view'], ['/dl', '🏪', 'Dealers', 'view'], ['/bills', '🧾', 'Billing', 'bills'], ['/disp', '🚚', 'Delivery', 'delivery'], ['/kal', '🚐', 'Kal delivery', 'delivery'], ['/van', '🗺️', 'Van plan', 'routes'], ['/dash', '📊', 'Dashboard', 'view'], ['/perf', '📈', 'Performance', 'view'], ['/ful', '📦', 'Fulfilment', 'view'], ['/mis', '📅', 'Monthwise MIS', 'view'], ['/hl', '⛔', 'Hold list', 'holdmgr'], ['/po', '🏭', 'Supplier PO', 'po'], ['/oo', '🛒', 'Online orders', 'oo'], ['/rp', '↩️', 'Return pickups', 'rp'], ['/arch', '🗄️', 'Archive', 'pendingexec'], ['/dellog', '🗑️', 'Delete log', 'manage'], ['/admin', '⚙️', 'Admin', 'manage']];
 /** v41 phone nav: 4 main tabs per role + "More" sheet for the rest (admin had 14 tabs in one scrolling bar). */
 var NAV_PRIMARY = {
   admin: ['/q', '/all', '/disp', '/dash'],
@@ -392,7 +392,7 @@ function route() {
     if (p === '/oo' || p.indexOf('/oo/') === 0) return vOO(v, p);
     if (p === '/rp' || p.indexOf('/rp/') === 0) return vRP(v, p);
     if (p.indexOf('/edit/') === 0) return call('order', { id: Number(p.slice(6)) }).then(function (r) { if (isStore(r.order)) return go('/sq/edit/' + r.order.id); vNew(v, r.order); }).catch(fail);
-    var f = { '/q': vQueue, '/all': vAll, '/cl': vClusters, '/bills': vBills, '/disp': vDisp, '/kal': vKalDelivery, '/van': vVanPlan, '/dash': vDash, '/perf': vPerf, '/ful': vFul, '/mis': vMis, '/dl': vDealers, '/admin': vAdmin, '/pr': vPurchase, '/hl': vHoldList, '/dup': vDups, '/merge': vMerge, '/dellog': vDelLog, '/arch': vArchive }[p] || vQueue; f(v);
+    var f = { '/q': vQueue, '/all': vAll, '/cl': vClusters, '/bills': vBills, '/disp': vDisp, '/kal': vKalDelivery, '/van': vVanPlan, '/dash': vDash, '/perf': vPerf, '/ful': vFul, '/mis': vMis, '/wl': vWorkload, '/dl': vDealers, '/admin': vAdmin, '/pr': vPurchase, '/hl': vHoldList, '/dup': vDups, '/merge': vMerge, '/dellog': vDelLog, '/arch': vArchive }[p] || vQueue; f(v);
   }).catch(fail);
 }
 window.addEventListener('hashchange', route);
@@ -983,7 +983,7 @@ function vQueue(v) {
     var stageOpts = [['', 'Sab'], ['punching', 'Punching'], ['allocate', 'Allocate'], ['picking', 'Picking'], ['checkpack', 'Check & Pack'], ['billing', 'Billing'], ['ready', 'Ready for despatch'], ['delivered', 'Delivered'], ['hold', 'HOLD'], ['carry', '↪ Carry fwd'], ['dup', '⚠ Duplicates'], ['pending_bill', 'Pending for billing'], ['pending_left', 'Pending leftover'], ['cancelled', 'Cancelled']];
     if (hasInterchange() && isPC()) { /* v59: picker / checker / packer login: heads Sab, Picking, Check & Pack (no Allocate / Billing / Duplicates) */ stageOpts = stageOpts.filter(function (x) { return ['allocate', 'billing', 'dup'].indexOf(x[0]) < 0; }); if (['allocate', 'billing', 'dup'].indexOf(qs) >= 0) { qs = ''; LS.setItem('imw_qs', qs); } }
 
-    v.innerHTML = '<div class="row"><h2>Meri queue (<span id="qn">' + list.length + '</span>)</h2>' + syncBtn() + '</div><p class="small muted">Last sync: ' + tm(S.m.last_sync) + '</p>' +
+    v.innerHTML = '<div class="row"><h2>Meri queue (<span id="qn">' + list.length + '</span>)</h2>' + (isMgr() ? '<a class="btn sm" href="#/wl" id="qwl">👥 User workload</a>' : '') + syncBtn() + '</div><p class="small muted">Last sync: ' + tm(S.m.last_sync) + '</p>' +
       '<div class="row"><select id="qf"></select>' +
       '<input type="date" id="qd1" title="Date / From"><input type="date" id="qd2" title="To"></div>' +
       '<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><input id="qdl" placeholder="Dealer / customer search" style="flex:1;min-width:180px" list="qdl_list" autocomplete="off"><datalist id="qdl_list"></datalist></div>' +
@@ -1007,17 +1007,17 @@ function vQueue(v) {
     }
     var fwdSel = {}, dlvSel = {};
     /** v45 Bulk forward: selection survives lazy-list paging; "select all" ticks every order in the filtered list, not just the drawn cards. */
-    function bindBulkFwd(f, after, pickMode) {
+    function bindBulkFwd(f, after, pickMode, punchMode) {
       var byId = {}; f.forEach(function (o) { byId[o.id] = o; });
       function chosen() { return f.filter(function (o) { return fwdSel[o.id]; }); }
       function paint() {
         var c = chosen(), b = $('qfwd'); if (!b) return;
-        b.disabled = !c.length; b.textContent = '➡ ' + (pickMode ? mineLabel(c, qs) : bulkFwdLabel(c)) + (c.length ? ' (' + c.length + ')' : '');
+        b.disabled = !c.length; b.textContent = '➡ ' + (punchMode ? 'Bulk punch → Allocate' : pickMode ? mineLabel(c, qs) : bulkFwdLabel(c)) + (c.length ? ' (' + c.length + ')' : '');
         if ($('qall')) $('qall').checked = c.length > 0 && c.length === f.length;
       }
       $('qlst').onchange = function (e) { var x = e.target; if (!x || !x.classList || !x.classList.contains('qsel')) return; var id = Number(x.dataset.id); if (!byId[id]) return; if (x.checked) fwdSel[id] = 1; else delete fwdSel[id]; paint(); };
       $('qall').onchange = function () { var on = this.checked; f.forEach(function (o) { if (on) fwdSel[o.id] = 1; else delete fwdSel[o.id]; }); Array.prototype.forEach.call($('qlst').querySelectorAll('.qsel'), function (x) { x.checked = on && !!byId[Number(x.dataset.id)]; }); paint(); };
-      $('qfwd').onclick = function () { var c = chosen(); if (!c.length) return toast('Order select karein', 'err'); if (pickMode) return openBulkMine(c, function () { fwdSel = {}; fwdSel._qs = qs; after(); }); openBulkForward(c, function () { fwdSel = {}; fwdSel._qs = qs; after(); }); };
+      $('qfwd').onclick = function () { var c = chosen(); if (!c.length) return toast('Order select karein', 'err'); if (punchMode) return openBulkPunch(c, function () { fwdSel = {}; fwdSel._qs = qs; after(); }); if (pickMode) return openBulkMine(c, function () { fwdSel = {}; fwdSel._qs = qs; after(); }); openBulkForward(c, function () { fwdSel = {}; fwdSel._qs = qs; after(); }); };
       paint();
     }
     function qHBOk(o) { return qHoldOk(o, qh) && qBrandOk(o, qb); }
@@ -1189,8 +1189,9 @@ function vQueue(v) {
       var f = mid.filter(function (o) { return qStageOk(o, qs); });
       var tp = f.reduce(function (a, o) { return a + (Number(o.pcs) || 0); }, 0);
       var canMark = isMgr() && !!dq;
-      var canFwd = canBulkFwd() && BULK_FWD_CHIPS.indexOf(qs) >= 0 && f.some(function (o) { return !!bulkNext(o); });
-      var canBP = !canFwd && hasMyBulk() && (hasInterchange() ? isPC() && (qs === '' || qs === 'picking' || qs === 'checkpack') && f.some(mineBulkOk) : role() === 'picker' && (qs === '' || qs === 'picking') && f.some(function (o) { return o.stage === 'allocated' && !Number(o.hold); })); /* v57 picker bulk pick, v59: + bulk Check & Pack for any picker / checker / packer login */
+      var canBPu = hasBulkPunch() && qs === 'punching' && f.some(punchOk); /* v60: bulk punch (Code_v57); admin / manager use it instead of the generic forward on the Punching chip */
+      var canFwd = !canBPu && canBulkFwd() && BULK_FWD_CHIPS.indexOf(qs) >= 0 && f.some(function (o) { return !!bulkNext(o); });
+      var canBP = !canFwd && !canBPu && hasMyBulk() && (hasInterchange() ? isPC() && (qs === '' || qs === 'picking' || qs === 'checkpack') && f.some(mineBulkOk) : role() === 'picker' && (qs === '' || qs === 'picking') && f.some(function (o) { return o.stage === 'allocated' && !Number(o.hold); })); /* v57 picker bulk pick, v59: + bulk Check & Pack for any picker / checker / packer login */
       var canACP = canFwd && hasCheckPack() && (qs === 'picking' || qs === 'checkpack');
       var canMD = isMgr() && hasMgrDeliver() && ['', 'carry', 'hold', 'pending_bill', 'billing', 'checkpack', 'picking', 'allocate', 'punching'].indexOf(qs) >= 0 && f.some(canMgrDeliverUi); /* v58 manager Mark Delivered */
       if (fwdSel._qs !== qs) { fwdSel = {}; fwdSel._qs = qs; }
@@ -1202,12 +1203,12 @@ function vQueue(v) {
       $('qn').textContent = f.length + (r || dq || qs || qh || qb ? ' / ' + list.length : '');
       $('qsum').innerHTML = (bits.length ? bits.join(' · ') + ': ' : 'Sab: ') + '<b>' + f.length + '</b> orders, <b>' + pcs(tp) + '</b>' + pcSplitHtml(f, qs) +
         (canMark ? ' · <button type="button" class="sm primary" id="qmd">Mark duplicate</button> <span class="small muted">2+ orders select karke mark karein</span>' : '') +
-        (canFwd || canBP || canMD ? '<div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px;align-items:center"><label class="chk" style="margin:0"><input type="checkbox" id="qall"> Sab dikh rahe select karein (' + f.length + ')</label>' + (canFwd || canBP ? '<button type="button" class="sm good" id="qfwd" disabled>➡ Forward</button>' : '') + (canACP ? '<button type="button" class="sm" id="qacp">👤 Checker & Packer assign</button>' : '') + (canMD ? '<button type="button" class="sm" id="qmdl">✅ Mark Delivered</button>' : '') + '</div>' : '');
-      lazyList($('qlst'), f, function (o) { var c = card(o, canMark || canFwd || canBP || canMD, (qs === 'packing' || (qs === 'checkpack' && o.stage === 'billed')) ? packingDeliverBtn(o) : ''); return fwdSel[o.id] ? c.replace('class="qsel" data-id="' + o.id + '"', 'class="qsel" data-id="' + o.id + '" checked') : c; }, { head: pendHead, empty: pendHead ? '' : '<div class="card center muted">' + ((r || dq || qs || qh || qb) ? 'Is filter mein koi order nahi.' : 'Abhi koi kaam nahi. Pack ho chuke orders Ready for despatch tab mein hain.') + '</div>',
+        (canFwd || canBP || canBPu || canMD ? '<div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px;align-items:center"><label class="chk" style="margin:0"><input type="checkbox" id="qall"> Sab dikh rahe select karein (' + f.length + ')</label>' + (canFwd || canBP || canBPu ? '<button type="button" class="sm good" id="qfwd" disabled>➡ Forward</button>' : '') + (canACP ? '<button type="button" class="sm" id="qacp">👤 Checker & Packer assign</button>' : '') + (canMD ? '<button type="button" class="sm" id="qmdl">✅ Mark Delivered</button>' : '') + '</div>' : '');
+      lazyList($('qlst'), f, function (o) { var c = card(o, canMark || canFwd || canBP || canBPu || canMD, (qs === 'packing' || (qs === 'checkpack' && o.stage === 'billed')) ? packingDeliverBtn(o) : ''); return fwdSel[o.id] ? c.replace('class="qsel" data-id="' + o.id + '"', 'class="qsel" data-id="' + o.id + '" checked') : c; }, { head: pendHead, empty: pendHead ? '' : '<div class="card center muted">' + ((r || dq || qs || qh || qb) ? 'Is filter mein koi order nahi.' : 'Abhi koi kaam nahi. Pack ho chuke orders Ready for despatch tab mein hain.') + '</div>',
         after: function (el) { if (qs === 'packing' || qs === 'checkpack') bindDirectDeliver(el, f, function () { vQueue(v); }); } });
-      if (canFwd || canBP) bindBulkFwd(f, function () { vQueue(v); }, canBP);
+      if (canFwd || canBP || canBPu) bindBulkFwd(f, function () { vQueue(v); }, canBP, canBPu);
       if (canMD) {
-        if (!(canFwd || canBP)) {
+        if (!(canFwd || canBP || canBPu)) {
           var byIdM = {}; f.forEach(function (o) { byIdM[o.id] = o; });
           $('qlst').onchange = function (e) { var x = e.target; if (!x || !x.classList || !x.classList.contains('qsel')) return; var id = Number(x.dataset.id); if (!byIdM[id]) return; if (x.checked) fwdSel[id] = 1; else delete fwdSel[id]; };
           $('qall').onchange = function () { var on = this.checked; f.forEach(function (o) { if (on) fwdSel[o.id] = 1; else delete fwdSel[o.id]; }); Array.prototype.forEach.call($('qlst').querySelectorAll('.qsel'), function (x) { x.checked = on; }); };
@@ -1593,6 +1594,155 @@ function openBulkForward(orders, after, mine) { /* mine (v59): own-queue bulk (b
       if (after) after();
     }).catch(function (e) { b.disabled = false; if (mine && isUnknownAction(e)) return toast('Bulk ke liye naya backend (Code_v56) deploy karein.', 'err'); fail(e); });
   };
+}
+
+// ---------------- v60: Bulk punch (Punching queue). Pairs with backend Code_v57 (features.bulk_punch, action bulkPunch).
+function hasBulkPunch() { return feat('bulk_punch'); }
+/** Tickable for bulk punch: Trylo order still in Punching and not on hold. */
+function punchOk(o) { return !!o && o.stage === 'new' && !!Number(o.needs_punch) && !Number(o.hold); }
+function openBulkPunch(orders, after) {
+  var okL = orders.filter(punchOk), held = orders.filter(function (o) { return o.stage === 'new' && !!Number(o.hold); }), rest = orders.filter(function (o) { return okL.indexOf(o) < 0 && held.indexOf(o) < 0; });
+  var brands = function (o) { return (o.lines || []).map(function (l) { return h(l.brand); }).join(' + '); };
+  var d = sheet('<h3>Bulk punch (' + okL.length + ' orders)</h3><p class="small muted">Jo orders punch ho chuke hain unhe ek saath Punching se <b>Allocate</b> par bhejein (manager picker allocate karega). Order ka punch record single punch jaisa hi banta hai.</p>' +
+    (held.length ? '<p class="small short">⛔ ' + held.length + ' order HOLD par hain, punch NAHI honge.</p>' : '') +
+    (rest.length ? '<p class="small muted">' + rest.length + ' order ab Punching mein nahi hain (skip).</p>' : '') +
+    '<div class="small bpu-list" id="bpu_list">' + okL.map(function (o) { return '<div>• ' + h(o.track_no || o.order_no || '#' + o.id) + ' <b>' + h(o.dealer_name) + '</b> <span class="muted">' + brands(o) + ' ' + pcs(o.pcs) + '</span></div>'; }).join('') + '</div>' +
+    whoSel('bpu_done', 'biller', S.user.name, 'Kisne punch kiya (sab ke liye)') +
+    '<label>Common remark / ref (optional)</label><input id="bpu_note" maxlength="200" placeholder="jaise ERP punch ref">' +
+    '<button class="good big" id="bpu_go" style="margin-top:10px"' + (okL.length ? '' : ' disabled') + '>✔ ' + okL.length + ' punch karke Allocate par bhejein</button>');
+  $('bpu_go').onclick = function () {
+    var b = this, p = { ids: okL.concat(held).map(function (o) { return o.id; }), stages: {} }, dn = whoVal('bpu_done'), nt = val('bpu_note').trim();
+    okL.concat(held).forEach(function (o) { p.stages[o.id] = o.stage; });
+    if (dn) p.done_by = dn; if (nt) p.note = nt;
+    if (!confirm(okL.length + ' orders punch karke Allocate par bhejein?' + (held.length ? '\n' + held.length + ' HOLD wale skip honge.' : ''))) return;
+    b.disabled = true;
+    call('bulkPunch', p).then(function (r) {
+      d.remove();
+      var rs = Object.keys(r.reasons || {}).map(function (k) { return k + ' ' + r.reasons[k]; }).join(', ');
+      toast('Punch ho gaye: ' + r.forwarded + (r.skipped_count ? ' • skip ' + r.skipped_count + ' (' + rs + ')' : ''), r.forwarded ? 'ok' : 'err');
+      if (r.skipped_count) sheet('<h3>Punch: ' + r.forwarded + ' • Skip: ' + r.skipped_count + '</h3>' + r.skipped.map(function (s) { return '<div class="chk"><a data-close href="#/o/' + s.id + '">' + h(s.track_no || '#' + s.id) + '</a> <span class="small">' + h(s.dealer_name || '') + '</span> <span class="small short">' + h(s.reason) + '</span></div>'; }).join(''));
+      if (after) after();
+    }).catch(function (e) { b.disabled = false; if (isUnknownAction(e)) return toast('Bulk punch ke liye naya backend (Code_v57) deploy karein.', 'err'); fail(e); });
+  };
+}
+
+// ---------------- v60: User Workload (admin / warehouse manager). Built from the existing orders list, so it works on any backend.
+var WL_ST = [['punching', 'Punching'], ['allocate', 'Allocate'], ['picking', 'Picking'], ['checkpack', 'Check & Pack'], ['billing', 'Billing']];
+var WL_STATE = { st: '', hold: 'active', q: '', open: {} };
+/** Which stage of the work flow an open order is waiting in ('' = not pending work: packed / dispatched / delivered / cancelled). */
+function wlStageOf(o) {
+  if (!o) return '';
+  switch (o.stage) {
+    case 'new': return Number(o.needs_punch) ? 'punching' : 'allocate';
+    case 'punched': return 'allocate';
+    case 'allocated': return 'picking';
+    case 'picked': case 'billed': return 'checkpack';
+    case 'checked': return 'billing';
+    default: return '';
+  }
+}
+function wlUserById(id) { var us = (S.m && S.m.users) || []; for (var i = 0; i < us.length; i++) if (Number(us[i].id) === Number(id)) return us[i]; return null; }
+/** Who the order is with in its stage: {key, name, role} or null (nobody assigned; Allocate is always unassigned = waiting for the manager). Id first, else exact name (same rule as the queues). */
+function wlWho(o, st) {
+  var id = '', nm = '';
+  if (st === 'punching') { id = o.punch_user_id; nm = o.punch_name; }
+  else if (st === 'picking') { id = o.picker_id; nm = o.picker_name; }
+  else if (st === 'checkpack') { id = o.checker_id; nm = o.checker_name || o.packer_name; }
+  else if (st === 'billing') { nm = o.biller_name; }
+  else return null;
+  var u = hasId(id) ? wlUserById(id) : (String(nm || '').trim() ? userByName(nm) : null);
+  if (u) return { key: 'u' + u.id, name: u.name, role: u.role };
+  nm = String(nm || '').trim();
+  return nm ? { key: 'n:' + nameKey(nm), name: nm, role: '' } : null;
+}
+function wlAge(o) { if (!o || !o.order_date) return null; var a = Date.parse(today() + 'T00:00:00Z'), b = Date.parse(String(o.order_date).slice(0, 10) + 'T00:00:00Z'); return isFinite(a) && isFinite(b) ? Math.max(0, Math.round((a - b) / 86400000)) : null; }
+/**
+ * Group open orders by the user they are with. opt {hold: 'active' | 'hold' | 'all', stage: '' | punching | allocate | picking | checkpack | billing | unassigned, q: text (staff / dealer / order no)}.
+ * Returns {rows: [{key, name, role, unassigned, counts{stage}, total, hold, pcs, boxes, value, orders:[{o, st}]}], totals: {total, hold, ready, counts{stage + unassigned}}}.
+ * total / counts = the orders shown for the hold mode; hold = HOLD orders inside the same filters (always counted, so nothing hides).
+ */
+function wlBuild(list, opt) {
+  opt = opt || {}; var hm = opt.hold || 'active', stf = opt.stage || '', q = String(opt.q || '').trim().toLowerCase();
+  var by = {}, keys = [], t = { total: 0, hold: 0, ready: 0, counts: { unassigned: 0 } };
+  WL_ST.forEach(function (s) { t.counts[s[0]] = 0; });
+  function rowOf(w) {
+    var k = w ? w.key : 'unassigned';
+    if (!by[k]) { var c = {}; WL_ST.forEach(function (s) { c[s[0]] = 0; }); by[k] = { key: k, name: w ? w.name : 'Unassigned', role: w ? w.role : '', unassigned: !w, counts: c, total: 0, hold: 0, pcs: 0, boxes: 0, value: 0, orders: [] }; keys.push(k); }
+    return by[k];
+  }
+  (list || []).forEach(function (o) {
+    if (!o || isStore(o)) return;
+    if (o.stage === 'packed') { if (!stf && (!q || String(o.dealer_name || '').toLowerCase().indexOf(q) >= 0)) t.ready++; return; }
+    var st = wlStageOf(o); if (!st) return;
+    var w = wlWho(o, st), un = !w, isHold = !!Number(o.hold);
+    if (stf === 'unassigned' ? !un : (stf && st !== stf)) return;
+    if (q && ((w ? w.name : 'unassigned') + ' ' + (o.dealer_name || '') + ' ' + (o.track_no || '') + ' ' + (o.order_no || '')).toLowerCase().indexOf(q) < 0) return;
+    var r = rowOf(w);
+    if (isHold) { r.hold++; t.hold++; }
+    if (hm === 'active' && isHold) return;
+    if (hm === 'hold' && !isHold) return;
+    r.counts[st]++; r.total++; t.total++; t.counts[st]++; if (un) t.counts.unassigned++;
+    r.pcs += Number(o.pcs) || 0; r.boxes += Number(o.boxes) || 0; r.value += Number(o.billed_value) || 0;
+    r.orders.push({ o: o, st: st });
+  });
+  var rows = keys.map(function (k) { return by[k]; });
+  rows.forEach(function (r) { r.orders.sort(function (a, b) { return String(a.o.order_date) < String(b.o.order_date) ? -1 : String(a.o.order_date) > String(b.o.order_date) ? 1 : a.o.id - b.o.id; }); });
+  rows = rows.filter(function (r) { return r.total > 0 || (hm === 'active' && r.hold > 0); });
+  rows.sort(function (a, b) { return (a.unassigned ? 0 : 1) - (b.unassigned ? 0 : 1) || b.total - a.total || b.hold - a.hold || a.name.localeCompare(b.name); });
+  return { rows: rows, totals: t };
+}
+function wlCard(r) {
+  var open = WL_STATE.open[r.key], cols = WL_ST.filter(function (s) { return s[0] !== 'allocate' || r.unassigned; });
+  var cell = function (st, lbl, n) { return '<button type="button" class="wl-c' + (n ? '' : ' z') + (open === st ? ' on' : '') + (st === '' ? ' tt' : '') + '" data-k="' + h(r.key) + '" data-st="' + st + '" data-n="' + n + '"><b>' + n + '</b><span>' + lbl + '</span></button>'; };
+  var bits = []; if (r.pcs) bits.push(pcs(r.pcs)); if (r.boxes) bits.push(r.boxes + ' box'); if (r.value) bits.push(inr(r.value)); if (r.hold) bits.push('<span class="pill st-hold">⛔ ' + r.hold + ' HOLD</span>');
+  var html = '<div class="card wl-card' + (r.unassigned ? ' wl-un' : '') + '" data-card="' + h(r.key) + '"><button type="button" class="wl-h" data-k="' + h(r.key) + '" data-st="toggle"><span><b>' + (r.unassigned ? '⚠ ' : '👤 ') + h(r.name) + '</b>' + (r.role ? ' <span class="small muted">' + h((S.m.roles || {})[r.role] || r.role) + '</span>' : '') + (r.unassigned ? ' <span class="small muted">(kisi ko assign nahi)</span>' : '') + '</span><span class="wl-tot">' + r.total + '</span></button>' +
+    '<div class="wl-cells">' + cols.map(function (s) { return cell(s[0], s[1], r.counts[s[0]]); }).join('') + cell('', 'Total', r.total) + '</div>' + (bits.length ? '<div class="small muted wl-bits">' + bits.join(' • ') + '</div>' : '');
+  if (open !== undefined) {
+    var os = r.orders.filter(function (x) { return !open || x.st === open; });
+    html += '<div class="wl-ol">' + (os.length ? os.slice(0, 200).map(function (x) {
+      var o = x.o, age = wlAge(o), lbl = (WL_ST.filter(function (s) { return s[0] === x.st; })[0] || [0, x.st])[1];
+      return '<a class="wl-o" href="#/o/' + o.id + '"><div><b>' + h(o.dealer_name || 'Dealer ?') + '</b> <span class="pill src">' + h(lbl) + '</span>' + (Number(o.hold) ? ' <span class="pill st-hold">HOLD</span>' : '') + '</div>' +
+        '<div class="small muted">' + ((o.lines || []).map(function (l) { return h(l.brand); }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }).join(' + ') || 'brand ?') + ' • ' + h(o.track_no || o.order_no || '#' + o.id) + ' • ' + h(dmy(o.order_date)) + (age == null ? '' : ' • <span' + (age >= 3 ? ' class="short"' : '') + '>' + (age ? age + ' din' : 'aaj') + '</span>') + ' • ' + pcs(o.pcs) + '</div></a>';
+    }).join('') + (os.length > 200 ? '<div class="small muted">Pehle 200 orders dikh rahe hain (' + os.length + ').</div>' : '') : '<div class="small muted" style="padding:8px 0">Is stage mein koi order nahi.</div>') + '</div>';
+  }
+  return html + '</div>';
+}
+function vWorkload(v) {
+  if (!isMgr()) return go('/q');
+  loadViewData('wl', [{ a: 'orders', d: { all: 1 } }], function (res) {
+    if (!res[0] || !res[0].ok) throw new Error((res[0] && res[0].error) || 'orders');
+    var list = res[0].data;
+    v.innerHTML = '<div class="row"><h2>👥 User workload</h2><button class="sm" id="wl_ref" style="flex:0 0 auto">🔄 Refresh</button></div>' +
+      '<p class="small muted">Kis user ke paas kaun sa kaam pending hai. Naam ya count par tap karke us user ke orders dekhein, order par tap karke detail kholein.</p>' +
+      '<div class="wl-sum" id="wl_sum"></div>' +
+      '<input id="wl_q" placeholder="Staff ya dealer ka naam" autocomplete="off" value="' + h(WL_STATE.q) + '">' +
+      '<div class="seg wl-hold" id="wl_hold" role="group" aria-label="Hold filter"><button type="button" data-h="active">Active</button><button type="button" data-h="hold">⛔ HOLD</button><button type="button" data-h="all">Sab</button></div>' +
+      '<div class="wl-chips" id="wl_chips"></div><div id="wl_list"></div><div id="wl_free"></div>';
+    function draw() {
+      var all = wlBuild(list, { hold: WL_STATE.hold, q: WL_STATE.q }), cur = wlBuild(list, { hold: WL_STATE.hold, q: WL_STATE.q, stage: WL_STATE.st }), t = all.totals, ct = t.counts;
+      var tl = { active: 'Active pending orders', hold: 'HOLD orders', all: 'Pending (Active + HOLD)' }[WL_STATE.hold];
+      $('wl_sum').innerHTML = '<div class="wl-k tot"><b>' + t.total + '</b><span>' + tl + '</span></div>' + WL_ST.map(function (s) { return '<div class="wl-k"><b>' + ct[s[0]] + '</b><span>' + s[1] + '</span></div>'; }).join('') +
+        '<div class="wl-k hd"><b>' + t.hold + '</b><span>⛔ HOLD' + (WL_STATE.hold === 'active' ? ' (alag)' : '') + '</span></div><div class="wl-k"><b>' + t.ready + '</b><span>Ready for despatch</span></div>';
+      Array.prototype.forEach.call(document.querySelectorAll('#wl_hold [data-h]'), function (b) { b.classList.toggle('on', b.getAttribute('data-h') === WL_STATE.hold); });
+      var chips = [['', 'All', t.total]].concat(WL_ST.filter(function (s) { return s[0] !== 'allocate' || ct.allocate; }).map(function (s) { return [s[0], s[1], ct[s[0]]]; }), [['unassigned', 'Unassigned', ct.unassigned]]);
+      $('wl_chips').innerHTML = chips.map(function (c) { return '<button type="button" class="sm' + (WL_STATE.st === c[0] ? ' on' : '') + '" data-ws="' + c[0] + '">' + c[1] + ' (' + c[2] + ')</button>'; }).join('');
+      $('wl_list').innerHTML = cur.rows.length ? cur.rows.map(wlCard).join('') : '<div class="card center muted">' + (list.length ? 'Is filter mein koi order nahi.' : 'Abhi koi pending order nahi.') + '</div>';
+      var seen = {}; all.rows.forEach(function (r) { seen[r.key] = 1; });
+      var idle = (S.m.users || []).filter(function (u) { return ['picker', 'checker', 'packer', 'biller'].indexOf(u.role) >= 0 && !seen['u' + u.id]; }).map(function (u) { return h(u.name); });
+      $('wl_free').innerHTML = !WL_STATE.q && !WL_STATE.st && idle.length ? '<p class="small muted">Free (koi pending nahi): ' + idle.join(', ') + '</p>' : '';
+    }
+    $('wl_q').oninput = debounce(function () { WL_STATE.q = $('wl_q').value; draw(); }, 150);
+    $('wl_ref').onclick = function () { S.m = null; route(); };
+    $('wl_hold').onclick = function (e) { var b = e.target.closest('[data-h]'); if (!b) return; WL_STATE.hold = b.getAttribute('data-h'); draw(); };
+    $('wl_chips').onclick = function (e) { var b = e.target.closest('[data-ws]'); if (!b) return; WL_STATE.st = b.getAttribute('data-ws'); draw(); };
+    $('wl_list').onclick = function (e) {
+      var b = e.target.closest('[data-k]'); if (!b) return; var k = b.getAttribute('data-k'), st = b.getAttribute('data-st'), o = WL_STATE.open;
+      if (st === 'toggle') { if (o[k] !== undefined) delete o[k]; else o[k] = ''; }
+      else { if (b.getAttribute('data-n') === '0') return; if (o[k] === st) delete o[k]; else o[k] = st; }
+      draw();
+    };
+    draw();
+  });
 }
 
 // ---------------- order detail

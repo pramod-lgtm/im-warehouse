@@ -146,6 +146,18 @@ Ask (Pramod, 11 Dec 2026): Trylo orders auto to punching with Naveen, Checker an
 
 Frontend sw **im-warehouse-v57**. Backend `/workspace/im-warehouse/workflow-v54/Code_v54.txt` (schema 29: Orders.checker_id, Orders.punch_user_id, Bills.brand appended). Old backend: v57 works like v56 (no bulk pick, separate Check / Pack dropdowns).
 
+## v60 (12 Dec 2026), pairs with backend Code_v57
+
+Two additions for Pramod (admin / warehouse manager), service worker cache v60.
+
+**User Workload** (admin + warehouse manager only, "More" menu > User workload, plus a shortcut button on Meri queue). Shows who has what pending:
+- Summary strip (active pending total, Punching, Allocate, Picking, Check & Pack, Billing, HOLD apart, Ready for despatch) and stage chips All / Punching / Allocate / Picking / Check & Pack / Billing / Unassigned with counts, a search box (staff or dealer name) and an Active / HOLD / Sab toggle.
+- One card per user with counts per stage + total, pcs, boxes, billed value and a HOLD badge. An Unassigned bucket (Allocate waiting for the manager, orders with nobody named in their stage) is listed first so nothing hides.
+- Tap a user, or one stage count, to list the exact orders (dealer, brand, stage tag, date + age, HOLD badge); tap an order to open it.
+- Built from the existing orders list (action orders, all), so it works before Code_v57 is pasted. Store orders (own queue) are not included.
+
+**Bulk punch** (needs Code_v57, features.bulk_punch). On the Punching chip of Meri queue the punching user (and admin / manager) gets checkboxes, Select all and "Bulk punch -> Allocate". The sheet lists the orders, done-by defaults to the logged-in user, optional common remark / ref; HOLD orders are shown as skipped. Server action bulkPunch uses the single-order punch (new -> punched), only the user's own punching orders (admin / manager: any), skip reasons are listed. On an older backend the button is not shown (admin keeps the generic bulk forward).
+
 ## v58 (12 Dec 2026), pairs with backend Code_v55
 - **Carry forward:** last month's HOLD and not executed orders (anything not Delivered / Cancelled; Dispatched stays open until Delivered) show in the current month: "↪ Carry fwd" chip in Meri queue, "Carried" badge, and the "Is mahine" date filter includes them. Code_v55 also stamps carry_month from the 1st (first sync of the month, daily tick, manual carryForwardNow) and Settings show_from no longer hides them. order_date is never changed.
 - **Manager Mark Delivered:** warehouse manager / admin can mark any open order Delivered (any stage, HOLD cleared) from the order page or in bulk from the queue (Sab, Carry fwd, HOLD, Pending for billing and work chips). Previous-month orders are archived at once, so they leave the current month and are not carried again. Needs Code_v55 (button hidden on older backends).

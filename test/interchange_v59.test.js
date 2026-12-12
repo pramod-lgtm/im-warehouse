@@ -16,7 +16,7 @@ const as = (u, r) => { ctx.S.user = u; ctx.R = r || u.role; };
 const jeeva = users[0], arun = users[1];
 const harsh = { id: 100, stage: 'allocated', picker_id: 1, picker_name: 'Jeeva', checker_id: 2, checker_name: 'Arun' };
 const orderA = { id: 101, stage: 'allocated', picker_id: 2, picker_name: 'Arun', checker_id: 1, checker_name: 'Jeeva' };
-ok(/im-warehouse-v59'/.test(sw), 'sw cache v59');
+ok(/im-warehouse-v(59|60)'/.test(sw), 'sw cache v59');
 // STEP_ROLES
 ['pick', 'check', 'pack'].forEach(a => ['picker', 'checker', 'packer', 'admin', 'warehouse_manager'].forEach(r => ok(ctx.STEP_ROLES[a].includes(r), a + ' allows ' + r)));
 ok(!ctx.STEP_ROLES.pick.includes('biller') && !ctx.STEP_ROLES.check.includes('biller') && !ctx.STEP_ROLES.bill.includes('picker'), 'biller cannot pick / check; picker cannot bill');

@@ -6,7 +6,7 @@ const ctx = { S: { user: { id: 1, role: 'warehouse_manager' }, m: { features: { 
 vm.createContext(ctx);
 vm.runInContext('var R = "warehouse_manager"; function role() { return R; } function today() { return "2026-12-12"; } function isMgr() { return R === "admin" || R === "warehouse_manager"; }\n' + ['feat', 'oYmd', 'curMonthKey', 'isCarried', 'qDateIn', 'hasMgrDeliver', 'canMgrDeliverUi', 'misRowsFilter'].map(grab).join(''), ctx);
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
-ok(/im-warehouse-v59'/.test(sw), 'sw cache v59');
+ok(/im-warehouse-v(59|60)'/.test(sw), 'sw cache v59');
 ok(ctx.isCarried({ order_date: '2026-11-20', stage: 'allocated' }) && ctx.isCarried({ order_date: '20-11-2026', stage: 'packed', hold: 1 }) && ctx.isCarried({ order_date: '2026-11-20', stage: 'dispatched' }), 'last month not executed / HOLD / dispatched = carried');
 ok(!ctx.isCarried({ order_date: '2026-11-20', stage: 'delivered' }) && !ctx.isCarried({ order_date: '2026-11-20', stage: 'cancelled' }) && !ctx.isCarried({ order_date: '2026-12-01', stage: 'new' }), 'delivered / cancelled / current month not carried');
 ok(ctx.isCarried({ order_date: '2026-11-20', stage: 'delivered', pending_status: 'open', pending_qty: 2 }) && ctx.isCarried({ order_date: '2026-12-02', stage: 'new', carried: 1 }), 'open leftover and server flag');
