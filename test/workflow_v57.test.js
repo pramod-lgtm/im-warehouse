@@ -7,10 +7,10 @@ function line(start) { const i = src.indexOf(start); assert.ok(i >= 0, start); r
 const ctx = { S: { user: { id: 7, name: 'Naveen Kumar', username: 'naveen', role: 'biller' }, m: { features: { checkpack: 1, my_bulk: 1 }, users: [{ id: 3, name: 'Demo Checker', role: 'checker' }, { id: 9, name: 'Sunil', role: 'packer' }, { id: 4, name: 'Sunil', role: 'picker' }] } } };
 vm.createContext(ctx);
 vm.runInContext('var R = "picker"; function role() { return R; } function isStore(o){return o.source==="Karwa Marketing Store";}\n' +
-  ['feat', 'hasCheckPack', 'hasMyBulk', 'isCP', 'nameKey', 'meIs', 'myPunch', 'userByName', 'cpPayload', 'noLoginWarn', 'nextPickOrder', 'qBrandKey', 'brandFromText', 'billRowBrand', 'num', 'pad2', 'anyDate', 'isPendingRow', 'mapBillRows', 'roleKeepsBilledInQueue'].map(grab).join('') +
-  line('var BRANDS = ') + line('var STEP_ROLES = ') + line('var BULK_FWD_CHIPS'), ctx);
+  ['feat', 'hasCheckPack', 'hasMyBulk', 'isCP', 'nameKey', 'meIs', 'myPunch', 'userByName', 'cpPayload', 'noLoginWarn', 'nextPickOrder', 'qBrandKey', 'brandFromText', 'billRowBrand', 'num', 'pad2', 'anyDate', 'isPendingRow', 'mapBillRows', 'roleKeepsBilledInQueue', 'hasInterchange', 'isPC', 'hasId', 'amPicker', 'notOthersPick', 'isMgr'].map(grab).join('') +
+  line('var PC_ROLES = ') + line('var BRANDS = ') + line('var STEP_ROLES = ') + line('var BULK_FWD_CHIPS'), ctx);
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
-ok(/im-warehouse-v58'/.test(sw), 'sw cache v58');
+ok(/im-warehouse-v59'/.test(sw), 'sw cache v59');
 ok(ctx.STEP_ROLES.check.includes('packer') && ctx.STEP_ROLES.pack.includes('checker'), 'Checker & Packer: both logins can check and pack');
 ctx.R = 'checker'; ok(ctx.roleKeepsBilledInQueue(), 'checker keeps billed (packing) orders in queue');
 ok(ctx.BULK_FWD_CHIPS.includes('checkpack'), 'Check & Pack chip supports bulk forward');
@@ -23,7 +23,7 @@ const L = [{ id: 1, stage: 'allocated', order_date: '2026-12-02' }, { id: 2, sta
 ok(ctx.nextPickOrder(L, 5).id === 3, 'auto next: urgent first, skips hold, picked and current');
 ok(ctx.nextPickOrder(L.filter(o => o.id !== 3), 5).id === 1, 'auto next: oldest allocated');
 ok(ctx.nextPickOrder([{ id: 5, stage: 'allocated' }], 5) === null, 'auto next: none left');
-ok(/goNextPick\(o\.id\)/.test(grab('vOrder')) && /role\(\) === 'picker'/.test(grab('vOrder')), 'picker pick success opens next order');
+ok(/goNextPick\(o\.id\)/.test(grab('vOrder')) && /nx === 'pick' && isPC\(\)/.test(grab('vOrder')), 'picker pick success opens next order');
 ok(/bulkMine/.test(grab('openBulkPick')) && /Number\(o\.hold\)/.test(grab('openBulkPick')) && /Checker & Packer chunein/.test(grab('openBulkPick')), 'bulk pick: own queue, hold skipped, assignee required');
 ok(ctx.brandFromText('Trilo Padded Bra 32B') === 'TRYLO' && ctx.brandFromText('C9 Brief M') === 'C9' && ctx.brandFromText('Plain') === '', 'brand from item text');
 const map = { invoice_no: 'Inv', bill_date: 'Date', dealer: 'Party', qty: 'Qty', value: 'Val', item: 'Item', brand: '' };

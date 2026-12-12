@@ -26,7 +26,7 @@ const ctx = {
 vm.createContext(ctx);
 vm.runInContext(
   grab('stillInWorkQueue') + grab('isReadyStageO') + grab('isDeliveredStageO') +
-  grab('orderDateYmd') + grab('canDirectDeliverFromPack') + grab('canUseDirectDeliver') +
+  grab('orderDateYmd') + grab('canDirectDeliverFromPack') + grab('canUseDirectDeliver') + grab('feat') + grab('hasInterchange') +
   grab('canAdminQtyEdit') + grab('serverHasDelivered') +
   'var DIRECT_DELIVER_BEFORE = "2026-11-10";',
   ctx
