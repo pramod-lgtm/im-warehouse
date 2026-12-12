@@ -146,6 +146,13 @@ Ask (Pramod, 11 Dec 2026): Trylo orders auto to punching with Naveen, Checker an
 
 Frontend sw **im-warehouse-v57**. Backend `/workspace/im-warehouse/workflow-v54/Code_v54.txt` (schema 29: Orders.checker_id, Orders.punch_user_id, Bills.brand appended). Old backend: v57 works like v56 (no bulk pick, separate Check / Pack dropdowns).
 
+## v62 (12 Dec 2026), pairs with backend Code_v59
+
+Service worker cache v62. Two additions (Pramod), both hidden on an older backend (features.per_order_deliver_mode / features.bill_no_invoice).
+
+- **Ready for despatch -> bulk Delivered, mode per order:** the bulk Delivered sheet lists every selected order with its own delivery-mode dropdown (Vehicle / Courier / Porter / Speed Post / Hand deliver / Office pickup), preselected with the order's allocated mode (blank = must be chosen). Vehicle shows a vehicle dropdown, optional Ref / AWB. Top "Sab ke liye" + "Sab mein lagao" prefills every row, each row can still be changed. The mode is saved on the order and written in the Log of the dispatch + deliver steps.
+- **Billing -> Ready for despatch without invoice details:** the Billing form has an explicit tick "Bina invoice details ke Ready for despatch par bhejein" (single order) and per-order / "Sab ko" ticks in the bulk Billing sheet. A blank invoice without the tick is still rejected. Such orders show an "Invoice baaki" pill; the invoice is added later through the ERP Billing import / manual link (the marker clears itself).
+
 ## v61 (12 Dec 2026), pairs with backend Code_v58
 
 Service worker cache v61. Trylo workflow (Pramod): **Punching -> Allocate -> Picking -> Check & Pack -> Billing**. C9 / non-Trylo skip Punching (Allocate -> Picking). No allocation or team pre-assign exists while a Trylo order is still in Punching.

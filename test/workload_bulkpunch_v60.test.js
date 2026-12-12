@@ -14,7 +14,7 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
 let id = 0; const O = (stage, extra) => Object.assign({ id: ++id, stage, hold: 0, pcs: 10, order_date: '2026-12-10', dealer_name: 'D' + id, needs_punch: 0, lines: [{ brand: 'C9' }] }, extra || {});
 const T = (extra) => O('new', Object.assign({ needs_punch: 1, punch_user_id: 4, punch_name: 'Naveen Kumar' }, extra || {}));
 
-ok(/im-warehouse-v(60|61)'/.test(sw), 'sw cache v60 or newer');
+ok(/im-warehouse-v(60|61|62)'/.test(sw), 'sw cache v60 or newer');
 // ---- stage mapping
 ok(ctx.wlStageOf(T()) === 'punching' && ctx.wlStageOf(O('new')) === 'allocate' && ctx.wlStageOf(O('punched')) === 'allocate' && ctx.wlStageOf(O('allocated')) === 'picking', 'stage map: punching / allocate / picking');
 ok(ctx.wlStageOf(O('picked')) === 'checkpack' && ctx.wlStageOf(O('billed')) === 'checkpack' && ctx.wlStageOf(O('checked')) === 'billing', 'stage map: picked + old billed = Check & Pack, checked = Billing');

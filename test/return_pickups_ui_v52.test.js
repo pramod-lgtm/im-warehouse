@@ -15,7 +15,7 @@ ok(ctx.NAV.some(x => x[0] === '/rp' && x[3] === 'rp'), 'nav item /rp with perm r
 ok(src.indexOf("if (p === '/rp' || p.indexOf('/rp/') === 0) return vRP(v, p);") > 0, 'route');
 ok(/READ_ACTIONS = \{ rpList: 1, ooData: 1, ooGet: 1, ooImportPreview: 1, previewBills: 1, rpGet: 1, rpPhoto: 1,/.test(src), 'rpGet / rpPhoto keep cache; rpData (write/pull) is not a read action');
 ok(!/READ_ACTIONS = \{[^}]*rpData: 1/.test(src), 'rpData is not cached as a read');
-ok(/im-warehouse-v(5[3-9]|6[0-1])'/.test(sw), 'sw cache v53+');
+ok(/im-warehouse-v(5[3-9]|6[0-2])'/.test(sw), 'sw cache v53+');
 ok(src.indexOf('RP_DEPLOY_MSG') > 0 && /isUnknownAction/.test(grab('vRP')) && /hasRP\(\)/.test(grab('vRP')) && /id="rp_old"/.test(grab('vRP')), 'old backend: deploy message, no crash');
 ok(/Manage deployments > pencil > New version/.test(ctx.RP_DEPLOY_MSG) && !/New deployment/.test(ctx.RP_DEPLOY_MSG), 'deploy wording uses New version');
 const rows = [

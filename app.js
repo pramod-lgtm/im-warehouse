@@ -248,7 +248,11 @@ function planBadge(o) {
   if (Number(o.plan_override)) bits.push('<span class="pill src">Override</span>');
   return bits.length ? ' ' + bits.join(' ') : '';
 }
-function badges(o) { return ' <span class="pill src">' + h(srcOf(o)) + '</span>' + (o.priority === 'Urgent' ? ' <span class="pill st-hold">URGENT</span>' : '') + ((o.dups || []).length ? ' <span class="pill st-hold" title="Same dealer, overlapping items / amount, paas ki date">⚠ Possible duplicate</span>' : '') + (o.pending_status === 'open' && Number(o.pending_qty) > 0 ? ' <span class="pill st-hold">Pending leftover ' + pcs(o.pending_qty) + '</span>' : '') + (o.pending_status === 'complete' ? ' <span class="pill" style="background:#e6f4ea;color:#1e7e34">Pending complete</span>' : '') + ((o.pending_tag || Number(o.parent_order_id) > 0) ? ' <span class="pill pe" style="background:#efe3ff;color:#5b2a86" title="' + h('Purana order: ' + (o.parent_order_no || '')) + '">↩ Pending executed</span>' : '') + ((Number(o.carried) || (o.carry_month && o.stage !== 'delivered' && o.stage !== 'cancelled')) ? ' <span class="pill" style="background:#fff4e0;color:#8a5a00" title="Pichhle mahine ka HOLD / not executed order: is mahine mein carry forward">↪ Carried ' + h(String(o.carry_month || '').slice(0, 7)) + (o.carry_from ? ' (' + h(o.carry_from) + ' se)' : '') + '</span>' : '') + planBadge(o); }
+function hasPerOrderMode() { return feat('per_order_deliver_mode'); } /* v62 (backend Code_v59) */
+function hasBillNoInv() { return feat('bill_no_invoice'); }
+/** v62: billed + pushed to Ready for despatch without invoice details (invoice comes later via the ERP bill import / link). */
+function noInvoiceO(o) { return !!o && o.bill_source === 'no invoice' && !o.invoice_no; }
+function badges(o) { return ' <span class="pill src">' + h(srcOf(o)) + '</span>' + (o.bill_source === 'no invoice' && !o.invoice_no ? ' <span class="pill st-hold" title="Bina invoice details ke Ready for despatch par bheja gaya. Invoice baad mein Billing import se judega.">🧾 Invoice baaki</span>' : '') + (o.priority === 'Urgent' ? ' <span class="pill st-hold">URGENT</span>' : '') + ((o.dups || []).length ? ' <span class="pill st-hold" title="Same dealer, overlapping items / amount, paas ki date">⚠ Possible duplicate</span>' : '') + (o.pending_status === 'open' && Number(o.pending_qty) > 0 ? ' <span class="pill st-hold">Pending leftover ' + pcs(o.pending_qty) + '</span>' : '') + (o.pending_status === 'complete' ? ' <span class="pill" style="background:#e6f4ea;color:#1e7e34">Pending complete</span>' : '') + ((o.pending_tag || Number(o.parent_order_id) > 0) ? ' <span class="pill pe" style="background:#efe3ff;color:#5b2a86" title="' + h('Purana order: ' + (o.parent_order_no || '')) + '">↩ Pending executed</span>' : '') + ((Number(o.carried) || (o.carry_month && o.stage !== 'delivered' && o.stage !== 'cancelled')) ? ' <span class="pill" style="background:#fff4e0;color:#8a5a00" title="Pichhle mahine ka HOLD / not executed order: is mahine mein carry forward">↪ Carried ' + h(String(o.carry_month || '').slice(0, 7)) + (o.carry_from ? ' (' + h(o.carry_from) + ' se)' : '') + '</span>' : '') + planBadge(o); }
 function pill(o) { return '<span class="pill st-' + h(o.stage) + '">' + h(stageLbl(o.stage)) + '</span>' + (o.stage === 'new' && Number(o.needs_punch) ? ' <span class="pill st-hold">Trylo: punching baaki</span>' : '') + (Number(o.hold) ? ' <span class="pill st-hold">HOLD</span>' : ''); }
 // ---------------- SLA (bill within deadline)
 var SLA_CLS = { 'On time': 'sla-ok', 'Due soon': 'sla-soon', 'Delayed': 'sla-late', 'Waiting for stock': 'sla-wait' };
@@ -1510,30 +1514,55 @@ function bindBulkDeliv(p, listEl, list, sel, after) {
   $(p + 'dlv').onclick = function () { var c = chosen(); if (!c.length) return toast('Order select karein', 'err'); openBulkDeliver(c, function () { Object.keys(sel).forEach(function (k) { delete sel[k]; }); after(); }); };
   paint();
 }
+/** v62: delivery mode (+ vehicle when Vehicle, optional ref) beside EACH selected order, with a "sab ke liye" shortcut. Preselected with the order's own mode. */
+function bdModeOpts(cur, blank) { return '<option value="">' + blank + '</option>' + (S.m.delivery_modes || []).map(function (x) { return '<option' + (cur === x ? ' selected' : '') + '>' + h(x) + '</option>'; }).join(''); }
+function bdVehOpts(cur) { return '<option value="">Vehicle chunein</option>' + (S.m.vehicles || []).map(function (x) { return '<option' + (cur === x.number ? ' selected' : '') + '>' + h(x.number) + '</option>'; }).join(''); }
+function bdModeHtml(list, tag) {
+  return '<div class="card" id="bd_modes" style="margin:6px 0"><b>Delivery mode (har order ka)</b>' +
+    '<div class="row" style="gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><span class="small" style="flex:1;min-width:110px">Sab ke liye</span><select id="bd_allm" style="flex:1;min-width:120px">' + bdModeOpts('', '- mode -') + '</select><select id="bd_allv" class="hidden" style="flex:1;min-width:120px">' + bdVehOpts('') + '</select><button type="button" class="sm" id="bd_fill">Sab mein lagao</button></div>' +
+    list.map(function (o) {
+      return '<div class="bd-r" data-id="' + o.id + '" style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><div>' + tag(o) + ' <span class="small muted">' + h(stageLbl(o.stage)) + '</span></div>' +
+        '<div class="row" style="gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap"><select class="bdm" data-id="' + o.id + '" style="flex:1;min-width:130px">' + bdModeOpts(o.delivery_mode || '', '- mode chunein -') + '</select>' +
+        '<select class="bdv' + (o.delivery_mode === 'Vehicle' ? '' : ' hidden') + '" data-id="' + o.id + '" style="flex:1;min-width:120px">' + bdVehOpts(o.vehicle || '') + '</select>' +
+        '<input class="bdr" data-id="' + o.id + '" maxlength="80" placeholder="Ref / AWB (optional)" value="' + h(o.delivery_ref || '') + '" style="flex:1;min-width:120px"></div></div>';
+    }).join('') + '<p class="small muted">Har order par alag mode chun sakte hain. Pehle se allocate hua mode already bhara hai.</p></div>';
+}
 function openBulkDeliver(orders, after) {
-  var disp = [], pack = [], held = [], none = [];
+  var pm = hasPerOrderMode(), disp = [], pack = [], held = [], none = [];
   orders.forEach(function (o) { if (Number(o.hold)) return held.push(o); if (o.stage === 'dispatched') return disp.push(o); if (o.stage === 'packed') return pack.push(o); none.push(o); });
   var go = disp.length + pack.length;
   var tag = function (o) { return h(o.track_no || o.order_no || '#' + o.id) + ' <span class="small muted">' + h(o.dealer_name) + '</span>'; };
   var html = '<h3>Delivered mark karein (' + orders.length + ' orders)</h3><div class="small">' +
     (disp.length ? '<div>• <b>' + disp.length + '</b> Dispatch ho chuke → <b>Delivered</b></div>' : '') +
-    (pack.length ? '<div>• <b>' + pack.length + '</b> Pack / dispatch baaki → <b>Dispatch + Delivered</b> ek saath (delivery allocation wala mode / vehicle hi rahega)</div>' : '') + '</div>' +
+    (pack.length ? '<div>• <b>' + pack.length + '</b> Pack / dispatch baaki → <b>Dispatch + Delivered</b> ek saath (' + (pm ? 'neeche har order ka delivery mode chunein' : 'delivery allocation wala mode / vehicle hi rahega') + ')</div>' : '') + '</div>' +
     (held.length ? '<p class="small short">⛔ ' + held.length + ' order HOLD par hain, Delivered NAHI honge: ' + held.slice(0, 8).map(tag).join(', ') + (held.length > 8 ? ' ...' : '') + '</p>' : '') +
     (none.length ? '<p class="small muted">' + none.length + ' order Ready for despatch mein nahi (skip).</p>' : '') +
+    (pm ? bdModeHtml(disp.concat(pack), tag) : '') +
     '<div class="card" style="margin:6px 0">' + whoSel('bd_done', 'dispatch', '', 'Kisne deliver kiya (sab ke liye)') + '<p class="small muted">Khali (-) = har order par jo pehle se likha hai (koi nahi to aapka naam).</p></div>' +
     '<button class="good big" id="bd_go" style="margin-top:10px"' + (go ? '' : ' disabled') + '>✔ ' + go + ' orders Delivered karein</button>';
   var d = sheet(html);
+  if (pm) { /* v62 */
+    var bdSync = function (m) { var v = d.querySelector('.bdv[data-id="' + m.dataset.id + '"]'); if (v) v.classList.toggle('hidden', m.value !== 'Vehicle'); };
+    Array.prototype.forEach.call(d.querySelectorAll('.bdm'), function (m) { m.onchange = function () { bdSync(m); }; });
+    $('bd_allm').onchange = function () { $('bd_allv').classList.toggle('hidden', this.value !== 'Vehicle'); };
+    $('bd_fill').onclick = function () { var mv = $('bd_allm').value; if (!mv) return toast('Pehle "Sab ke liye" mode chunein', 'err'); Array.prototype.forEach.call(d.querySelectorAll('.bdm'), function (m) { m.value = mv; bdSync(m); if (mv === 'Vehicle' && $('bd_allv').value) { var v = d.querySelector('.bdv[data-id="' + m.dataset.id + '"]'); if (v) v.value = $('bd_allv').value; } }); };
+  }
   $('bd_go').onclick = function () {
     var b = this, ids = [], stages = {};
     disp.concat(pack, held).forEach(function (o) { ids.push(o.id); stages[o.id] = o.stage; }); /* server skips + reports HOLD */
     var p = { ids: ids, stages: stages }, dn = whoVal('bd_done'); if (dn) p.done_by = dn;
+    if (pm) { /* v62: per-order mode, validated here too so nobody is left without one */
+      var per = {}, bad = ''; disp.concat(pack).forEach(function (o) { var m = d.querySelector('.bdm[data-id="' + o.id + '"]'), v = d.querySelector('.bdv[data-id="' + o.id + '"]'), rf = d.querySelector('.bdr[data-id="' + o.id + '"]'), mv = m ? m.value : ''; if (!mv) { if (!bad) bad = (o.track_no || o.order_no || '#' + o.id) + ': delivery mode chunein'; return; } var x = { delivery_mode: mv }; if (mv === 'Vehicle') { if (!v || !v.value) { if (!bad) bad = (o.track_no || o.order_no || '#' + o.id) + ': vehicle chunein'; return; } x.vehicle = v.value; } if (rf && rf.value.trim()) x.delivery_ref = rf.value.trim(); per[o.id] = x; });
+      if (bad) return toast(bad, 'err'); p.per = per;
+    }
     if (!confirm(go + ' orders Delivered mark karein?' + (pack.length ? '\n' + pack.length + ' pack wale pehle Dispatch, phir Delivered honge.' : '') + (held.length ? '\n' + held.length + ' HOLD wale skip honge.' : '') + '\nYeh wapas nahi hota.')) return;
     b.disabled = true;
     call('bulkDeliver', p).then(function (r) {
       d.remove();
       var rs = Object.keys(r.reasons || {}).map(function (k) { return k + ' ' + r.reasons[k]; }).join(', ');
       toast('Delivered ho gaye: ' + r.delivered + (r.skipped_count ? ' • skip ' + r.skipped_count + ' (' + rs + ')' : ''), r.delivered ? 'ok' : 'err');
-      sheet('<h3>Delivered: ' + r.delivered + ' • Skip: ' + (r.skipped_count || 0) + '</h3>' +
+      var ms = Object.keys(r.modes || {}).map(function (k) { return h(k) + ' ' + r.modes[k]; }).join(', ');
+      sheet('<h3>Delivered: ' + r.delivered + ' • Skip: ' + (r.skipped_count || 0) + '</h3>' + (ms ? '<p class="small">Mode: ' + ms + '</p>' : '') +
         (r.via_dispatch ? '<p class="small">' + r.via_dispatch + ' pack wale orders ka Dispatch bhi isi ke saath ho gaya.</p>' : '') +
         (r.delivered ? '<p class="small muted">Yeh orders ab Delivered tab mein hain.</p>' : '') +
         (r.skipped || []).map(function (s) { return '<div class="chk"><a data-close href="#/o/' + s.id + '">' + h(s.track_no || '#' + s.id) + '</a> <span class="small">' + h(s.dealer_name || '') + '</span> <span class="small short">' + h(s.reason) + '</span></div>'; }).join(''));
@@ -1571,13 +1600,16 @@ function openBulkForward(orders, after, mine) { /* mine (v59): own-queue bulk (b
   if (doneActs.length) html += '<div class="card" style="margin:6px 0">' + whoSel('bf_done', STEP_ROLE[doneActs[0]][0], mine ? S.user.name : '', 'Kisne kiya (sab ke liye)') + '<p class="small muted">Khali (-) = har order par jo assign hai (koi nahi to aapka naam).</p></div>';
   if (groups.pick) html += '<p class="small short">Picking: poori order qty picked maani jayegi. Kisi order mein maal short hai to use hata kar order page se pick karein.</p>';
   if (mine && groups.pick) html += cpSel('bf_pcp', commonVal(groups.pick, 'checker_name'), 'Pick ke baad Checker & Packer ko bhejein (' + groups.pick.length + ' picking orders)') + '<p class="small short" id="bf_pcpw"></p>';
-  if (groups.bill) html += '<div class="card" style="margin:6px 0"><b>Billing (' + groups.bill.length + ')</b><p class="small muted">Har order ka invoice no. ERP se aaya invoice pehle se ho to khali chhod sakte hain. Bina invoice wale skip honge.' + (hasMultiInv() ? ' Ek order ke kai invoice hon to us order mein "+ Invoice add".' : '') + '</p>' + groups.bill.map(function (o) { return hasMultiInv() ? '<div style="border-top:1px solid var(--line);margin-top:6px;padding-top:4px"><div>' + tag(o) + (o.picked_qty !== '' && o.picked_qty != null ? ' <span class="small muted">picked ' + pcs(o.picked_qty) + '</span>' : '') + '</div>' + invEditorHtml('bfi_' + o.id, [], o.picked_qty, o.invoice_no ? 'Inv ' + o.invoice_no + ' (khali = yahi)' : 'Invoice no') + '</div>'
-    : '<div class="row" style="gap:6px;align-items:center;margin-top:4px"><span style="flex:1;min-width:120px">' + tag(o) + '</span><input class="bf_inv" data-id="' + o.id + '" placeholder="' + (o.invoice_no ? 'Inv ' + h(o.invoice_no) + ' (khali = yahi)' : 'Invoice no') + '" style="flex:1;min-width:110px"><input class="bf_bq" data-id="' + o.id + '" type="number" min="0" placeholder="Billed pcs" style="width:90px"></div>'; }).join('') + '</div>';
+  if (groups.bill) html += '<div class="card" style="margin:6px 0"><b>Billing (' + groups.bill.length + ')</b><p class="small muted">Har order ka invoice no. ERP se aaya invoice pehle se ho to khali chhod sakte hain. Bina invoice wale skip honge' + (hasBillNoInv() ? ' (jab tak "Bina invoice" tick na karein)' : '') + '.' + (hasMultiInv() ? ' Ek order ke kai invoice hon to us order mein "+ Invoice add".' : '') + '</p>' + (hasBillNoInv() ? '<label class="chk" style="flex-wrap:nowrap;align-items:flex-start;background:#fff8e6;border-radius:10px;padding:6px 8px"><input type="checkbox" id="bf_noinv_all"><span><b>Sab ko bina invoice details ke</b> Ready for despatch par bhejein <span class="small muted">(invoice baad mein Billing import se)</span></span></label>' : '') + groups.bill.map(function (o) { var ni = hasBillNoInv() ? '<label class="small" style="display:flex;gap:6px;align-items:center;margin:2px 0"><input type="checkbox" class="bf_noinv" data-id="' + o.id + '" style="width:20px;height:20px"> Bina invoice (baad mein)</label>' : ''; return hasMultiInv() ? '<div style="border-top:1px solid var(--line);margin-top:6px;padding-top:4px"><div>' + tag(o) + (o.picked_qty !== '' && o.picked_qty != null ? ' <span class="small muted">picked ' + pcs(o.picked_qty) + '</span>' : '') + '</div>' + ni + invEditorHtml('bfi_' + o.id, [], o.picked_qty, o.invoice_no ? 'Inv ' + o.invoice_no + ' (khali = yahi)' : 'Invoice no') + '</div>'
+    : '<div style="border-top:1px solid var(--line);margin-top:6px;padding-top:4px">' + ni + '<div class="row" style="gap:6px;align-items:center;margin-top:4px"><span style="flex:1;min-width:120px">' + tag(o) + '</span><input class="bf_inv" data-id="' + o.id + '" placeholder="' + (o.invoice_no ? 'Inv ' + h(o.invoice_no) + ' (khali = yahi)' : 'Invoice no') + '" style="flex:1;min-width:110px"><input class="bf_bq" data-id="' + o.id + '" type="number" min="0" placeholder="Billed pcs" style="width:90px"></div></div>'; }).join('') + '</div>';
   if (groups.check && hasCP2()) html += '<div class="card" style="margin:6px 0"><b>Check & Pack (' + groups.check.length + ')</b><div class="row" style="gap:6px;align-items:center;margin-top:4px"><span style="flex:1;min-width:120px">Sab mein same</span><input id="bf_kball" type="number" min="0" placeholder="Baby box" style="width:90px"><input id="bf_kcall" type="number" min="0" placeholder="Carton" style="width:90px"><button type="button" class="sm" id="bf_kfill">Bharo</button></div>' + groups.check.map(function (o) { var t = parseBoxTypes(o); return '<div class="row" style="gap:6px;align-items:center;margin-top:4px"><span style="flex:1;min-width:120px">' + tag(o) + (Number(o.needs_punch) || /TRYLO/.test(orderBrandKeys(o).join()) ? ' <span class="small muted">Trylo</span>' : '') + '</span><input class="bf_kb" data-id="' + o.id + '" type="number" min="0" placeholder="Baby box" value="' + (t.baby_box || '') + '" style="width:90px"><input class="bf_kc" data-id="' + o.id + '" type="number" min="0" placeholder="Carton" value="' + (t.carton || '') + '" style="width:90px"></div>'; }).join('') + '<p class="small muted">Packing ke box check ke saath. Khali = box abhi nahi (Trylo mein baad mein bhi chalega).</p></div>';
   if (groups.pack) html += '<div class="card" style="margin:6px 0"><b>Packing (' + groups.pack.length + ')</b><div class="row" style="gap:6px;align-items:center;margin-top:4px"><span style="flex:1;min-width:120px">Sab mein same</span><input id="bf_ball" type="number" min="0" placeholder="Baby box" style="width:90px"><input id="bf_call" type="number" min="0" placeholder="Carton" style="width:90px"><button type="button" class="sm" id="bf_fill">Bharo</button></div>' + groups.pack.map(function (o) { var t = parseBoxTypes(o); return '<div class="row" style="gap:6px;align-items:center;margin-top:4px"><span style="flex:1;min-width:120px">' + tag(o) + '</span><input class="bf_bb" data-id="' + o.id + '" type="number" min="0" placeholder="Baby box" value="' + (t.baby_box || '') + '" style="width:90px"><input class="bf_cb" data-id="' + o.id + '" type="number" min="0" placeholder="Carton" value="' + (t.carton || '') + '" style="width:90px"></div>'; }).join('') + '<p class="small muted">Box khali = woh order skip.</p></div>';
   html += '<button class="good big" id="bf_go" style="margin-top:10px"' + (go ? '' : ' disabled') + '>✔ ' + go + ' orders forward karein</button>';
   var d = sheet(html);
   Array.prototype.forEach.call(d.querySelectorAll('.invbox'), bindInvEditor); /* v50 */
+  var bfNoInvRow = function (x, on) { var oid = x.dataset.id, bx = $('bfi_' + oid); if (bx) setNoInvUi(on, ['bfi_' + oid]); Array.prototype.forEach.call(d.querySelectorAll('.bf_inv[data-id="' + oid + '"],.bf_bq[data-id="' + oid + '"]'), function (i) { i.disabled = on; }); }; /* v62 */
+  Array.prototype.forEach.call(d.querySelectorAll('.bf_noinv'), function (x) { x.onchange = function () { bfNoInvRow(x, x.checked); if (!x.checked && $('bf_noinv_all')) $('bf_noinv_all').checked = false; }; });
+  if ($('bf_noinv_all')) $('bf_noinv_all').onchange = function () { var on = this.checked; Array.prototype.forEach.call(d.querySelectorAll('.bf_noinv'), function (x) { x.checked = on; bfNoInvRow(x, on); }); };
   if ($('bf_pcp')) { var pw = function () { $('bf_pcpw').textContent = noLoginWarn(whoVal('bf_pcp'), PC_ROLES); }; $('bf_pcp').addEventListener('change', pw); pw(); }
   if ($('bf_kfill')) $('bf_kfill').onclick = function () { var b = val('bf_kball'), c = val('bf_kcall'); Array.prototype.forEach.call(d.querySelectorAll('.bf_kb'), function (x) { x.value = b; }); Array.prototype.forEach.call(d.querySelectorAll('.bf_kc'), function (x) { x.value = c; }); };
   if ($('bf_fill')) $('bf_fill').onclick = function () { var b = val('bf_ball'), c = val('bf_call'); Array.prototype.forEach.call(d.querySelectorAll('.bf_bb'), function (x) { x.value = b; }); Array.prototype.forEach.call(d.querySelectorAll('.bf_cb'), function (x) { x.value = c; }); };
@@ -1597,13 +1629,14 @@ function openBulkForward(orders, after, mine) { /* mine (v59): own-queue bulk (b
     Array.prototype.forEach.call(d.querySelectorAll('.bf_bq'), function (x) { if (x.value !== '') (per[x.dataset.id] = per[x.dataset.id] || {}).billed_qty = x.value; });
     var invErr = ''; Array.prototype.forEach.call(d.querySelectorAll('.invbox'), function (bx) { var rs = invRead(bx), oid = bx.id.replace(/^bfi_/, ''); if (!rs.length) return; var e = invCheck(rs); if (e && !invErr) invErr = e + ' (order #' + oid + ')'; (per[oid] = per[oid] || {}).invoices = rs; });
     if (invErr) return toast(invErr, 'err'); /* v50 */
+    var noInvN = 0; Array.prototype.forEach.call(d.querySelectorAll('.bf_noinv'), function (x) { if (x.checked) { per[x.dataset.id] = { no_invoice: 1 }; noInvN++; } }); /* v62: explicit tick only; ticked rows send no invoice details */
     Array.prototype.forEach.call(d.querySelectorAll('.bf_kb'), function (x) { if (x.value !== '' && Number(x.value) > 0) (per[x.dataset.id] = per[x.dataset.id] || {}).baby_boxes = x.value; });
     Array.prototype.forEach.call(d.querySelectorAll('.bf_kc'), function (x) { if (x.value !== '' && Number(x.value) > 0) (per[x.dataset.id] = per[x.dataset.id] || {}).carton_boxes = x.value; });
     Array.prototype.forEach.call(d.querySelectorAll('.bf_bb'), function (x) { if (x.value !== '') (per[x.dataset.id] = per[x.dataset.id] || {}).baby_boxes = x.value; });
     Array.prototype.forEach.call(d.querySelectorAll('.bf_cb'), function (x) { if (x.value !== '') (per[x.dataset.id] = per[x.dataset.id] || {}).carton_boxes = x.value; });
     var noBox = hasCP2() && groups.check ? groups.check.filter(function (o) { var x = per[o.id] || {}; return !(Number(x.baby_boxes) > 0 || Number(x.carton_boxes) > 0) && !(Number(o.needs_punch) || orderBrandKeys(o).indexOf('TRYLO') >= 0); }).length : 0;
     if (noBox && !confirm(noBox + ' non-Trylo order mein box nahi daale (check ke saath pack hota hai). Phir bhi aage bhejein?')) return;
-    if (!confirm(go + ' orders aage bhejein?\n' + acts.map(function (a) { return groups[a].length + ' → ' + fwdTo(a); }).join('\n') + (held.length ? '\n' + held.length + ' HOLD wale skip honge.' : ''))) return;
+    if (!confirm(go + ' orders aage bhejein?\n' + acts.map(function (a) { return groups[a].length + ' → ' + fwdTo(a); }).join('\n') + (noInvN ? '\n' + noInvN + ' order bina invoice details ke Ready for despatch par jayenge (invoice baad mein).' : '') + (held.length ? '\n' + held.length + ' HOLD wale skip honge.' : ''))) return;
     b.disabled = true;
     call(mine ? 'bulkMine' : 'bulkForward', p).then(function (r) {
       d.remove();
@@ -1856,6 +1889,7 @@ function vOrder(v, id) {
       if (s[0] === 'allocate' && done) extra = ' → Pick: <b>' + h(o.picker_name || '-') + '</b>, ' + (hasCheckPack() ? 'Check & Pack: <b>' + h(o.checker_name || o.packer_name || '-') + '</b>, Bill: <b>' + h(o.biller_name || '-') + '</b>' : 'Check: <b>' + h(o.checker_name || '-') + '</b>, Bill: <b>' + h(o.biller_name || '-') + '</b>, Pack: <b>' + h(o.packer_name || '-') + '</b>');
       var nm = { punch: o.punch_name, pick: o.picker_name, check: o.checker_name, bill: o.biller_name, pack: o.packer_name, dispatch: o.dispatch_name }[s[0]];
       if (s[0] === 'pick' && done) extra = ' • picked ' + h(o.picked_qty) + (Number(o.short_qty) ? ' <span class="short">short ' + o.short_qty + '</span>' : '');
+      if (s[0] === 'bill' && noInvoiceO(o)) extra = ' • <span class="short">bina invoice details ke (invoice baaki)</span> • ' + pcs(o.billed_qty);
       if (s[0] === 'bill' && o.invoice_no) extra = ' • ' + invSummary(o) + ' • ' + pcs(o.billed_qty) + (invListOf(o).length > 1 && Number(o.billed_value) ? ' • ' + inr(o.billed_value) : '') + (o.bill_source ? ' (' + h(o.bill_source) + ')' : '');
       if (s[0] === 'pack' && done) extra = formatBoxes(o) ? ' • ' + h(formatBoxes(o)) : '';
       if (s[0] === 'dispatch' && o.delivery_mode) extra = ' • ' + h(o.delivery_mode) + ' ' + h(o.vehicle) + ' • ' + h(o.payment_mode) + ' • ' + h(dmy(o.dispatch_date));
@@ -1881,6 +1915,7 @@ function vOrder(v, id) {
       if (nx === 'allocate') act = puAllocNote(o) + '<div class="grid2"><div>' + whoSel('w_picker', 'picker', o.picker_name, 'Pick kaun karega') + '</div><div>' + (hasCheckPack() ? cpSel('w_checker', o.checker_name) : whoSel('w_checker', 'checker', o.checker_name, 'Check kaun karega')) + '</div><div>' + whoSel('w_biller', 'biller', o.biller_name, 'Bill kaun karega') + '</div>' + (hasCheckPack() ? '' : '<div>' + whoSel('w_packer', 'packer', o.packer_name, 'Pack kaun karega') + '</div>') + '</div><p class="small short" id="w_warn"></p>';
       else act = whoSel('w_done', STEP_ROLE[nx][0], o[STEP_ROLE[nx][1]] || (role() === STEP_ROLE[nx][0] || (hasInterchange() && isPC() && (nx === 'pick' || nx === 'check' || nx === 'pack')) ? S.user.name : ''), 'Kisne kiya (naam)');
       if (nx === 'bill') act += (hasMultiInv() ? '<label>Invoice(s)' + (cyc ? ' (is leftover cycle ke)' : '') + ' <span class="small muted">ek order ke kai invoice hon to "+ Invoice add" dabayein</span></label>' + invEditorHtml('ob_inv', cyc ? [{ qty: cyc.qty || cyc.planned_qty }] : (o.invoice_no ? invListOf(o) : [{ qty: o.picked_qty }]), cyc ? (cyc.qty || cyc.planned_qty) : o.picked_qty) : '<div class="grid2"><div><label>Invoice no' + (cyc ? ' (is leftover cycle ka)' : '') + '</label><input id="inv"></div><div><label>Billed qty (pcs)</label><input id="bq" type="number" value="' + h(cyc ? (cyc.qty || cyc.planned_qty) : o.picked_qty) + '"></div></div>') + (cyc && o.invoice_no ? '<p class="small muted">Pehla invoice ' + h(o.invoice_no) + ' nahi badlega. Yeh naya bill is cycle par lagega.</p>' : '') + (isStore(o) ? photoInputs({ pending: o.photo_pending_id }, [['pending', 'Pending page']]) : '');
+      if (nx === 'bill' && hasBillNoInv() && !cyc) act += '<label class="chk ob-noinv" style="flex-wrap:nowrap;align-items:flex-start;margin-top:8px;background:#fff8e6;border-radius:10px;padding:8px"><input type="checkbox" id="ob_noinv"><span><b>Bina invoice details ke Ready for despatch par bhejein</b><br><span class="small muted">Invoice no / value abhi nahi hai. Order Ready for despatch mein jayega ("Invoice baaki"); invoice baad mein Billing import se judega.</span></span></label>'; /* v62 */
       if (nx === 'pack') act += packBoxFormHtml();
       if (nx === 'check' && hasCP2()) act += packBoxFormHtml() + '<p class="small muted">Check ke saath pack: box type + ginti (Trylo mein khali chhod sakte hain).</p>';
       if (nx === 'pick' && hasCheckPack()) act += cpSel('w_cp', o.checker_name || o.packer_name, 'Pick ke baad Checker & Packer ko bhejein');
@@ -1912,6 +1947,7 @@ function vOrder(v, id) {
     if (mine && (nx === 'pack' || (nx === 'check' && hasCP2()))) bindPackBoxInputs();
     if (mine && nx === 'bill' && isStore(o)) bindPhotoInputs(billPhotos);
     if (mine && nx === 'bill') bindInvEditor($('ob_inv')); /* v50 */
+    if (mine && nx === 'bill' && $('ob_noinv')) $('ob_noinv').onchange = function () { setNoInvUi(this.checked, ['ob_inv', 'inv', 'bq']); var sb = $('stepb'); if (sb) sb.textContent = this.checked ? '✔ Bina invoice ke Ready for despatch par bhejein' : '✔ ' + STEPS.filter(function (x) { return x[0] === 'bill'; })[0][3] + ' confirm'; }; /* v62 */
     var b = $('stepb'); if (b) b.onclick = function () {
       var d = { id: o.id, action: nx };
       if (nx === 'allocate') {
@@ -1922,7 +1958,10 @@ function vOrder(v, id) {
       if (nx === 'punch' && hasPunchQty()) { var pkm = {}, pkE = ''; Array.prototype.forEach.call(document.querySelectorAll('.pu'), function (i) { var raw = String(i.value).trim(), mx = i.dataset.max === '' ? NaN : Number(i.dataset.max); if (raw === '') return; var qv = Number(raw); if (!isFinite(qv) || qv < 0) pkE = 'Pickup qty galat hai'; else if (isFinite(mx) && qv > mx) pkE = 'Pickup qty order qty (' + mx + ') se zyada nahi ho sakti'; pkm[i.dataset.id] = qv; }); if (pkE) return toast(pkE, 'err'); d.pickup = pkm; } /* v61 */
       if (nx === 'pick' && $('w_cp')) { var cpn = whoVal('w_cp'); if (!cpn) return toast('Checker & Packer chunein', 'err'); d.cp_name = cpn; cpPayload(cpn, d); }
       if (nx === 'pick') { d.picked = {}; Array.prototype.forEach.call(document.querySelectorAll('.pq'), function (i) { d.picked[i.dataset.id] = i.value; }); }
-      if (nx === 'bill') {
+      if (nx === 'bill' && $('ob_noinv') && $('ob_noinv').checked) { /* v62: explicit option, never inferred from a blank invoice */
+        if (!confirm('Bina invoice details ke Ready for despatch par bhejein?\nInvoice no / value abhi save nahi hoga; baad mein Billing import se judega.')) return;
+        d.no_invoice = 1;
+      } else if (nx === 'bill') {
         if ($('ob_inv')) { /* v50: several invoices */
           var ir = invRead($('ob_inv')), ie = invCheck(ir); if (ie) return toast(ie, 'err');
           var it = invTotals(ir), tg = $('ob_inv').dataset.target === '' ? null : Number($('ob_inv').dataset.target);
@@ -2283,6 +2322,10 @@ function invRowHtml(r, ph) {
     '<input class="inv_q" type="number" min="0" inputmode="numeric" placeholder="Pcs" value="' + h(r.qty == null ? '' : r.qty) + '">' +
     '<input class="inv_v" inputmode="decimal" placeholder="Rs" value="' + h(r.value == null || r.value === '' || (!Number(r.value) && !r.invoice_no) ? '' : r.value) + '">' +
     '<button type="button" class="sm" data-invrm title="Row hatayein" style="padding:6px 0;color:#c0392b">✖</button></div>';
+}
+/** v62: grey out + disable the invoice inputs while "bina invoice" is ticked. ids = element ids of the editors / plain inputs. */
+function setNoInvUi(on, ids) {
+  ids.forEach(function (id) { var e = $(id); if (!e) return; if (e.tagName === 'INPUT') { e.disabled = on; } else { Array.prototype.forEach.call(e.querySelectorAll('input,button'), function (x) { x.disabled = on; }); e.style.opacity = on ? '.4' : ''; } });
 }
 /** Invoice rows editor. target = picked pcs (warn when the invoice total differs). ph = placeholder of the first invoice box. */
 function invEditorHtml(id, rows, target, ph) {

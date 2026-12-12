@@ -13,7 +13,7 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
 const as = (u, r) => { ctx.S.user = u; ctx.R = r || u.role; };
 const [jeeva, arun, naveen, rakesh] = users;
 
-ok(/im-warehouse-v61'/.test(sw), 'sw cache v61');
+ok(/im-warehouse-v(61|62)'/.test(sw), 'sw cache v61 or newer');
 // ---- meIs: id + name, stale id
 as(jeeva); ok(ctx.meIs(1, 'Jeeva') && ctx.meIs(1, '') && ctx.meIs('', 'jeeva') && !ctx.meIs('', '') && !ctx.meIs(2, 'Arun'), 'meIs: plain id / name cases unchanged');
 ok(!ctx.meIs(1, 'Arun'), 'STALE: picker_id = Jeeva + picker_name Arun -> NOT Jeeva');
