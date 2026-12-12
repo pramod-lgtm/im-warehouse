@@ -10,7 +10,7 @@ vm.runInContext('var R = "picker"; function role() { return R; } function isStor
   ['feat', 'hasCheckPack', 'hasMyBulk', 'isCP', 'nameKey', 'meIs', 'myPunch', 'userByName', 'cpPayload', 'noLoginWarn', 'nextPickOrder', 'qBrandKey', 'brandFromText', 'billRowBrand', 'num', 'pad2', 'anyDate', 'isPendingRow', 'mapBillRows', 'roleKeepsBilledInQueue'].map(grab).join('') +
   line('var BRANDS = ') + line('var STEP_ROLES = ') + line('var BULK_FWD_CHIPS'), ctx);
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
-ok(/im-warehouse-v57'/.test(sw), 'sw cache v57');
+ok(/im-warehouse-v58'/.test(sw), 'sw cache v58');
 ok(ctx.STEP_ROLES.check.includes('packer') && ctx.STEP_ROLES.pack.includes('checker'), 'Checker & Packer: both logins can check and pack');
 ctx.R = 'checker'; ok(ctx.roleKeepsBilledInQueue(), 'checker keeps billed (packing) orders in queue');
 ok(ctx.BULK_FWD_CHIPS.includes('checkpack'), 'Check & Pack chip supports bulk forward');

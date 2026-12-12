@@ -198,7 +198,7 @@ function planBadge(o) {
   if (Number(o.plan_override)) bits.push('<span class="pill src">Override</span>');
   return bits.length ? ' ' + bits.join(' ') : '';
 }
-function badges(o) { return ' <span class="pill src">' + h(srcOf(o)) + '</span>' + (o.priority === 'Urgent' ? ' <span class="pill st-hold">URGENT</span>' : '') + ((o.dups || []).length ? ' <span class="pill st-hold" title="Same dealer, overlapping items / amount, paas ki date">⚠ Possible duplicate</span>' : '') + (o.pending_status === 'open' && Number(o.pending_qty) > 0 ? ' <span class="pill st-hold">Pending leftover ' + pcs(o.pending_qty) + '</span>' : '') + (o.pending_status === 'complete' ? ' <span class="pill" style="background:#e6f4ea;color:#1e7e34">Pending complete</span>' : '') + ((o.pending_tag || Number(o.parent_order_id) > 0) ? ' <span class="pill pe" style="background:#efe3ff;color:#5b2a86" title="' + h('Purana order: ' + (o.parent_order_no || '')) + '">↩ Pending executed</span>' : '') + (o.carry_month && o.stage !== 'delivered' ? ' <span class="pill" style="background:#fff4e0;color:#8a5a00" title="Pichhle mahine se carry forward">↪ Carried ' + h(o.carry_month) + '</span>' : '') + planBadge(o); }
+function badges(o) { return ' <span class="pill src">' + h(srcOf(o)) + '</span>' + (o.priority === 'Urgent' ? ' <span class="pill st-hold">URGENT</span>' : '') + ((o.dups || []).length ? ' <span class="pill st-hold" title="Same dealer, overlapping items / amount, paas ki date">⚠ Possible duplicate</span>' : '') + (o.pending_status === 'open' && Number(o.pending_qty) > 0 ? ' <span class="pill st-hold">Pending leftover ' + pcs(o.pending_qty) + '</span>' : '') + (o.pending_status === 'complete' ? ' <span class="pill" style="background:#e6f4ea;color:#1e7e34">Pending complete</span>' : '') + ((o.pending_tag || Number(o.parent_order_id) > 0) ? ' <span class="pill pe" style="background:#efe3ff;color:#5b2a86" title="' + h('Purana order: ' + (o.parent_order_no || '')) + '">↩ Pending executed</span>' : '') + ((Number(o.carried) || (o.carry_month && o.stage !== 'delivered' && o.stage !== 'cancelled')) ? ' <span class="pill" style="background:#fff4e0;color:#8a5a00" title="Pichhle mahine ka HOLD / not executed order: is mahine mein carry forward">↪ Carried ' + h(String(o.carry_month || '').slice(0, 7)) + (o.carry_from ? ' (' + h(o.carry_from) + ' se)' : '') + '</span>' : '') + planBadge(o); }
 function pill(o) { return '<span class="pill st-' + h(o.stage) + '">' + h(stageLbl(o.stage)) + '</span>' + (o.stage === 'new' && Number(o.needs_punch) ? ' <span class="pill st-hold">Trylo: punching baaki</span>' : '') + (Number(o.hold) ? ' <span class="pill st-hold">HOLD</span>' : ''); }
 // ---------------- SLA (bill within deadline)
 var SLA_CLS = { 'On time': 'sla-ok', 'Due soon': 'sla-soon', 'Delayed': 'sla-late', 'Waiting for stock': 'sla-wait' };
@@ -232,7 +232,7 @@ function csv(rows, name) {
 function sheet(html) { var d = document.createElement('div'); d.className = 'sheet'; d.innerHTML = '<div>' + html + '<button class="big" data-close style="margin-top:10px">Band karein</button></div>'; d.addEventListener('click', function (e) { if (e.target === d || e.target.hasAttribute('data-close')) d.remove(); }); document.body.appendChild(d); return d; }
 
 // ---------------- v41 speed layer: local cache (stale-while-revalidate), one batched round trip per screen, lazy lists
-var READ_ACTIONS = { rpList: 1, ooData: 1, ooGet: 1, ooImportPreview: 1, previewBills: 1, rpGet: 1, rpPhoto: 1, cancelledOrders: 1, poData: 1, poGet: 1, supplierImportPreview: 1, archiveSearch: 1, archivePreview: 1, storeOrders: 1, masters: 1, me: 1, orders: 1, order: 1, dupList: 1, pendingLeft: 1, billedOrders: 1, dealerPending: 1, dealers: 1, dashboard: 1, clusters: 1, holdList: 1, purchaseList: 1, unmatchedBills: 1, routesList: 1, kalDelivery: 1, vanLogList: 1, unmappedDealers: 1, exportOrders: 1, performance: 1, fulfilment: 1, users: 1, staffList: 1, mergeData: 1, mergeOrdersOf: 1, deleteLog: 1, batch: 1, ping: 1, logout: 1 };
+var READ_ACTIONS = { rpList: 1, ooData: 1, ooGet: 1, ooImportPreview: 1, previewBills: 1, rpGet: 1, rpPhoto: 1, cancelledOrders: 1, poData: 1, poGet: 1, supplierImportPreview: 1, archiveSearch: 1, archivePreview: 1, storeOrders: 1, masters: 1, me: 1, orders: 1, order: 1, dupList: 1, pendingLeft: 1, billedOrders: 1, dealerPending: 1, dealers: 1, dashboard: 1, clusters: 1, holdList: 1, purchaseList: 1, unmatchedBills: 1, routesList: 1, kalDelivery: 1, vanLogList: 1, unmappedDealers: 1, exportOrders: 1, performance: 1, fulfilment: 1, misMonthly: 1, carryPreview: 1, users: 1, staffList: 1, mergeData: 1, mergeOrdersOf: 1, deleteLog: 1, batch: 1, ping: 1, logout: 1 };
 var CACHE_MAX_CHARS = 1800000;
 function cachePrefix() { return 'imw_c:' + ((S.user && S.user.id) || 0) + ':'; }
 function cacheGet(key) { try { var s = LS.getItem(cachePrefix() + key); return s ? { s: s, v: JSON.parse(s) } : null; } catch (e) { return null; } }
@@ -305,7 +305,7 @@ function lazyList(el, items, toHtml, opt) {
 }
 // ---------------- router
 function go(p) { if (location.hash !== '#' + p) location.hash = '#' + p; else route(); }
-var NAV = [['/q', '📋', 'Meri queue', null], ['/sq', '🛍️', 'Store orders', null], ['/all', '🏬', 'Sab orders', 'view'], ['/merge', '🔗', 'Merge', 'merge'], ['/dup', '⚠️', 'Duplicates', 'view'], ['/cl', '📍', 'Cluster', 'view'], ['/dl', '🏪', 'Dealers', 'view'], ['/bills', '🧾', 'Billing', 'bills'], ['/disp', '🚚', 'Delivery', 'delivery'], ['/kal', '🚐', 'Kal delivery', 'delivery'], ['/van', '🗺️', 'Van plan', 'routes'], ['/dash', '📊', 'Dashboard', 'view'], ['/perf', '📈', 'Performance', 'view'], ['/ful', '📦', 'Fulfilment', 'view'], ['/hl', '⛔', 'Hold list', 'holdmgr'], ['/po', '🏭', 'Supplier PO', 'po'], ['/oo', '🛒', 'Online orders', 'oo'], ['/rp', '↩️', 'Return pickups', 'rp'], ['/arch', '🗄️', 'Archive', 'pendingexec'], ['/dellog', '🗑️', 'Delete log', 'manage'], ['/admin', '⚙️', 'Admin', 'manage']];
+var NAV = [['/q', '📋', 'Meri queue', null], ['/sq', '🛍️', 'Store orders', null], ['/all', '🏬', 'Sab orders', 'view'], ['/merge', '🔗', 'Merge', 'merge'], ['/dup', '⚠️', 'Duplicates', 'view'], ['/cl', '📍', 'Cluster', 'view'], ['/dl', '🏪', 'Dealers', 'view'], ['/bills', '🧾', 'Billing', 'bills'], ['/disp', '🚚', 'Delivery', 'delivery'], ['/kal', '🚐', 'Kal delivery', 'delivery'], ['/van', '🗺️', 'Van plan', 'routes'], ['/dash', '📊', 'Dashboard', 'view'], ['/perf', '📈', 'Performance', 'view'], ['/ful', '📦', 'Fulfilment', 'view'], ['/mis', '📅', 'Monthwise MIS', 'view'], ['/hl', '⛔', 'Hold list', 'holdmgr'], ['/po', '🏭', 'Supplier PO', 'po'], ['/oo', '🛒', 'Online orders', 'oo'], ['/rp', '↩️', 'Return pickups', 'rp'], ['/arch', '🗄️', 'Archive', 'pendingexec'], ['/dellog', '🗑️', 'Delete log', 'manage'], ['/admin', '⚙️', 'Admin', 'manage']];
 /** v41 phone nav: 4 main tabs per role + "More" sheet for the rest (admin had 14 tabs in one scrolling bar). */
 var NAV_PRIMARY = {
   admin: ['/q', '/all', '/disp', '/dash'],
@@ -347,7 +347,7 @@ function route() {
   var raw = location.hash.slice(1) || '/q', p = raw.split('?')[0], v = $('view');
   if (p !== '/setup' && !S.token) p = '/login';
   $('who').textContent = S.user ? S.user.name + ' (' + S.user.role_label + ')' : '';
-  nav(p === '/login' || p === '/setup' ? p : raw.split('?')[0]); document.body.classList.toggle('hub-page', p === '/perf' || p === '/ful'); window.scrollTo(0, 0);
+  nav(p === '/login' || p === '/setup' ? p : raw.split('?')[0]); document.body.classList.toggle('hub-page', p === '/perf' || p === '/ful' || p === '/mis'); window.scrollTo(0, 0);
   loadSeq++; document.querySelectorAll('.sheet').forEach(function (x) { x.remove(); }); var fc = $('freshchip'); if (fc) fc.remove();
   if (p === '/login') return vLogin(v); if (p === '/setup') return vSetup(v);
   masters().then(function () {
@@ -361,7 +361,7 @@ function route() {
     if (p === '/oo' || p.indexOf('/oo/') === 0) return vOO(v, p);
     if (p === '/rp' || p.indexOf('/rp/') === 0) return vRP(v, p);
     if (p.indexOf('/edit/') === 0) return call('order', { id: Number(p.slice(6)) }).then(function (r) { if (isStore(r.order)) return go('/sq/edit/' + r.order.id); vNew(v, r.order); }).catch(fail);
-    var f = { '/q': vQueue, '/all': vAll, '/cl': vClusters, '/bills': vBills, '/disp': vDisp, '/kal': vKalDelivery, '/van': vVanPlan, '/dash': vDash, '/perf': vPerf, '/ful': vFul, '/dl': vDealers, '/admin': vAdmin, '/pr': vPurchase, '/hl': vHoldList, '/dup': vDups, '/merge': vMerge, '/dellog': vDelLog, '/arch': vArchive }[p] || vQueue; f(v);
+    var f = { '/q': vQueue, '/all': vAll, '/cl': vClusters, '/bills': vBills, '/disp': vDisp, '/kal': vKalDelivery, '/van': vVanPlan, '/dash': vDash, '/perf': vPerf, '/ful': vFul, '/mis': vMis, '/dl': vDealers, '/admin': vAdmin, '/pr': vPurchase, '/hl': vHoldList, '/dup': vDups, '/merge': vMerge, '/dellog': vDelLog, '/arch': vArchive }[p] || vQueue; f(v);
   }).catch(fail);
 }
 window.addEventListener('hashchange', route);
@@ -949,7 +949,7 @@ function vQueue(v) {
     if (qs === 'checking' || qs === 'packing') { qs = 'checkpack'; LS.setItem('imw_qs', qs); } /* v57: one Check & Pack chip */
     var opts = [['', 'Sab dates'], ['today', 'Aaj'], ['yday', 'Kal'], ['week', 'Is hafte'], ['month', 'Is mahine'], ['date', 'Ek date'], ['range', 'From - To']];
     var billedOpts = [['last7', 'Last 7 days'], ['today', 'Aaj'], ['yday', 'Kal'], ['month', 'Is mahine'], ['date', 'Ek date'], ['range', 'From - To']];
-    var stageOpts = [['', 'Sab'], ['punching', 'Punching'], ['allocate', 'Allocate'], ['picking', 'Picking'], ['checkpack', 'Check & Pack'], ['billing', 'Billing'], ['ready', 'Ready for despatch'], ['delivered', 'Delivered'], ['hold', 'HOLD'], ['dup', '⚠ Duplicates'], ['pending_bill', 'Pending for billing'], ['pending_left', 'Pending leftover'], ['cancelled', 'Cancelled']];
+    var stageOpts = [['', 'Sab'], ['punching', 'Punching'], ['allocate', 'Allocate'], ['picking', 'Picking'], ['checkpack', 'Check & Pack'], ['billing', 'Billing'], ['ready', 'Ready for despatch'], ['delivered', 'Delivered'], ['hold', 'HOLD'], ['carry', '↪ Carry fwd'], ['dup', '⚠ Duplicates'], ['pending_bill', 'Pending for billing'], ['pending_left', 'Pending leftover'], ['cancelled', 'Cancelled']];
 
     v.innerHTML = '<div class="row"><h2>Meri queue (<span id="qn">' + list.length + '</span>)</h2>' + syncBtn() + '</div><p class="small muted">Last sync: ' + tm(S.m.last_sync) + '</p>' +
       '<div class="row"><select id="qf"></select>' +
@@ -961,6 +961,7 @@ function vQueue(v) {
     function qStageOk(o, st) {
       if (!st) return true;
       if (st === 'hold') return !!Number(o.hold);
+      if (st === 'carry') return isCarried(o); /* v58 */
       if (st === 'pending_bill') return o.stage !== 'cancelled' && o.stage !== 'dispatched' && ['new', 'punched', 'allocated', 'picked', 'checked'].indexOf(o.stage) >= 0;
       if (st === 'punching') return o.stage === 'new' && !!Number(o.needs_punch);
       if (st === 'allocate') return (o.stage === 'new' && !Number(o.needs_punch)) || o.stage === 'punched';
@@ -1096,7 +1097,7 @@ function vQueue(v) {
         ((qs === 'delivered' ? delivered.orders : billed.orders) || []).forEach(function (o) { if (o.dealer_name) names[o.dealer_name] = 1; });
         $('qdl_list').innerHTML = Object.keys(names).sort().map(function (n) { return '<option value="' + h(n) + '">'; }).join('');
       }
-      var r = qRange(k, d1, d2), base = r ? list.filter(function (o) { var d = String(o.order_date || ''); return d >= r[0] && d <= r[1]; }) : list;
+      var r = qRange(k, d1, d2), base = r ? list.filter(function (o) { return qDateIn(o, r, k); }) : list; /* v58: Is mahine includes carried forward */
       paintHB();
       if (qs !== 'billed') {
         var names = {};
@@ -1159,6 +1160,7 @@ function vQueue(v) {
       var canFwd = canBulkFwd() && BULK_FWD_CHIPS.indexOf(qs) >= 0 && f.some(function (o) { return !!bulkNext(o); });
       var canBP = !canFwd && role() === 'picker' && hasMyBulk() && (qs === '' || qs === 'picking') && f.some(function (o) { return o.stage === 'allocated' && !Number(o.hold); }); /* v57 picker bulk pick */
       var canACP = canFwd && hasCheckPack() && (qs === 'picking' || qs === 'checkpack');
+      var canMD = isMgr() && hasMgrDeliver() && ['', 'carry', 'hold', 'pending_bill', 'billing', 'checkpack', 'picking', 'allocate', 'punching'].indexOf(qs) >= 0 && f.some(canMgrDeliverUi); /* v58 manager Mark Delivered */
       if (fwdSel._qs !== qs) { fwdSel = {}; fwdSel._qs = qs; }
       var pendHead = '';
       if (dq && dealerPend) {
@@ -1168,10 +1170,18 @@ function vQueue(v) {
       $('qn').textContent = f.length + (r || dq || qs || qh || qb ? ' / ' + list.length : '');
       $('qsum').innerHTML = (bits.length ? bits.join(' · ') + ': ' : 'Sab: ') + '<b>' + f.length + '</b> orders, <b>' + pcs(tp) + '</b>' +
         (canMark ? ' · <button type="button" class="sm primary" id="qmd">Mark duplicate</button> <span class="small muted">2+ orders select karke mark karein</span>' : '') +
-        (canFwd || canBP ? '<div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px;align-items:center"><label class="chk" style="margin:0"><input type="checkbox" id="qall"> Sab dikh rahe select karein (' + f.length + ')</label><button type="button" class="sm good" id="qfwd" disabled>➡ Forward</button>' + (canACP ? '<button type="button" class="sm" id="qacp">👤 Checker & Packer assign</button>' : '') + '</div>' : '');
-      lazyList($('qlst'), f, function (o) { var c = card(o, canMark || canFwd || canBP, (qs === 'packing' || (qs === 'checkpack' && o.stage === 'billed')) ? packingDeliverBtn(o) : ''); return fwdSel[o.id] ? c.replace('class="qsel" data-id="' + o.id + '"', 'class="qsel" data-id="' + o.id + '" checked') : c; }, { head: pendHead, empty: pendHead ? '' : '<div class="card center muted">' + ((r || dq || qs || qh || qb) ? 'Is filter mein koi order nahi.' : 'Abhi koi kaam nahi. Pack ho chuke orders Ready for despatch tab mein hain.') + '</div>',
+        (canFwd || canBP || canMD ? '<div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px;align-items:center"><label class="chk" style="margin:0"><input type="checkbox" id="qall"> Sab dikh rahe select karein (' + f.length + ')</label>' + (canFwd || canBP ? '<button type="button" class="sm good" id="qfwd" disabled>➡ Forward</button>' : '') + (canACP ? '<button type="button" class="sm" id="qacp">👤 Checker & Packer assign</button>' : '') + (canMD ? '<button type="button" class="sm" id="qmdl">✅ Mark Delivered</button>' : '') + '</div>' : '');
+      lazyList($('qlst'), f, function (o) { var c = card(o, canMark || canFwd || canBP || canMD, (qs === 'packing' || (qs === 'checkpack' && o.stage === 'billed')) ? packingDeliverBtn(o) : ''); return fwdSel[o.id] ? c.replace('class="qsel" data-id="' + o.id + '"', 'class="qsel" data-id="' + o.id + '" checked') : c; }, { head: pendHead, empty: pendHead ? '' : '<div class="card center muted">' + ((r || dq || qs || qh || qb) ? 'Is filter mein koi order nahi.' : 'Abhi koi kaam nahi. Pack ho chuke orders Ready for despatch tab mein hain.') + '</div>',
         after: function (el) { if (qs === 'packing' || qs === 'checkpack') bindDirectDeliver(el, f, function () { vQueue(v); }); } });
       if (canFwd || canBP) bindBulkFwd(f, function () { vQueue(v); }, canBP);
+      if (canMD) {
+        if (!(canFwd || canBP)) {
+          var byIdM = {}; f.forEach(function (o) { byIdM[o.id] = o; });
+          $('qlst').onchange = function (e) { var x = e.target; if (!x || !x.classList || !x.classList.contains('qsel')) return; var id = Number(x.dataset.id); if (!byIdM[id]) return; if (x.checked) fwdSel[id] = 1; else delete fwdSel[id]; };
+          $('qall').onchange = function () { var on = this.checked; f.forEach(function (o) { if (on) fwdSel[o.id] = 1; else delete fwdSel[o.id]; }); Array.prototype.forEach.call($('qlst').querySelectorAll('.qsel'), function (x) { x.checked = on; }); };
+        }
+        $('qmdl').onclick = function () { var c = f.filter(function (o) { return fwdSel[o.id]; }); if (!c.length) return toast('Order select karein', 'err'); openMgrDeliver(c, function () { fwdSel = {}; fwdSel._qs = qs; vQueue(v); }); };
+      }
       if (canACP && $('qacp')) $('qacp').onclick = function () { var c = f.filter(function (o) { return fwdSel[o.id]; }); if (!c.length) return toast('Order select karein', 'err'); openAssignCP(c, function () { fwdSel = {}; fwdSel._qs = qs; vQueue(v); }); };
       Array.prototype.forEach.call(v.querySelectorAll('[data-pex]'), function (b) { b.onclick = function () { var id = Number(b.getAttribute('data-pex')); var o = ((dealerPend && dealerPend.open) || []).filter(function (x) { return Number(x.id) === id; })[0]; if (o) openPendingExec(o, function () { vQueue(v); }); }; });
       if (canMark && $('qmd')) $('qmd').onclick = function () {
@@ -1679,9 +1689,13 @@ function vOrder(v, id) {
       (o.stage === 'cancelled' ? '<div class="short">Cancel: ' + h(o.cancel_reason) + ' (' + tm(o.cancelled_at) + ', ' + h(o.cancelled_by) + ')</div>' : '') +
       (manEdit ? '<div class="row" style="margin-top:8px">' + (isPendingChildC(o) ? '' : '<a class="btn sm" href="#/' + (isStore(o) ? 'sq/' : '') + 'edit/' + o.id + '">✏️ Edit</a>') + (!hasOrderCancel() ? '<button class="sm danger" id="cnl">Cancel order</button>' : '') + '</div>' : '') +
       (hasOrderCancel() && canCancelRoleUi() && cancelOk(o) ? '<div class="row" style="margin-top:8px"><button class="sm danger" id="cnl">Cancel order</button></div>' : hasOrderCancel() && canCancelRoleUi() && o.invoice_no && o.stage !== 'cancelled' && o.stage !== 'dispatched' && o.stage !== 'delivered' && !isAdmin() ? '<p class="small muted" style="margin-top:8px">Invoice linked hai, sirf admin cancel kar sakta hai. Invoice unlink nahi hoga.</p>' : !hasOrderCancel() && canMergeUi() && mergeOk(o) ? '<p class="small muted" style="margin-top:8px">Cancel ke liye naya server (Code_v53) deploy karein. Delete option hat gaya hai.</p>' : '') +
-      (o.stage === 'cancelled' && isAdmin() && hasOrderCancel() ? '<div class="row" style="margin-top:8px"><button class="sm primary" id="reopen">Reopen (cancel undo)</button></div>' : '') + '</div>' +
+      (o.stage === 'cancelled' && isAdmin() && hasOrderCancel() ? '<div class="row" style="margin-top:8px"><button class="sm primary" id="reopen">Reopen (cancel undo)</button></div>' : '') +
+      (isMgr() && o.stage === 'allocated' && !Number(o.hold) ? '<details class="card" style="margin-top:8px"><summary><b>👤 Re-allocate (picker / Checker & Packer badlein)</b></summary><div class="grid2"><div>' + whoSel('w_rpk', 'picker', o.picker_name, 'Naya picker') + '</div><div>' + (hasCheckPack() ? cpSel('w_rcp', o.checker_name) : '') + '</div></div><button class="sm primary" id="realloc" style="margin-top:6px">Re-allocate</button></details>' : '') +
+      (canMgrDeliverUi(o) ? '<div class="row" style="margin-top:8px"><button class="sm good" id="mdl">✅ Mark Delivered (manager)</button><span class="small muted">' + (isCarried(o) || oYmd(o).slice(0, 7) < curMonthKey() ? 'Pichhle mahine ka order: current month se hat jayega' : 'Kisi bhi stage se seedha Delivered') + '</span></div>' : '') + '</div>' +
       (isMgr() ? '<details class="card"><summary><b>Area / zone badlein</b></summary>' + dlists() + '<div class="grid2"><div><label>Zone</label><input id="oz" list="dl_zone" value="' + h(o.zone) + '"></div><div><label>Area</label><input id="oa" list="dl_area" value="' + h(o.area) + '"></div></div><label>Route</label><input id="or" list="dl_route" value="' + h(o.route) + '"><p class="small muted">Dealer master aur uske open orders mein bhi update hoga. Sync isse overwrite nahi karega.</p><button class="primary" id="oas">Save</button></details>' : '') + pendingChildCard(o) + dupCard(o, r.dup_orders) + (o.merged_into ? '<div class="card short">Ye order duplicate tha, <a href="#/o/' + h(o.merged_into) + '">' + h((o.merged_into_order && (o.merged_into_order.track_no || o.merged_into_order.order_no)) || '#' + o.merged_into) + '</a> mein merge hua (' + tm(o.merged_at) + ', ' + h(o.merged_by) + ')</div>' : '') + '<div class="card"><h3>Items</h3>' + lines + '</div><div class="card"><h3>Timeline</h3>' + (cyc ? '<p class="small short">Leftover cycle chal raha hai — ab ' + h(stageLbl(o.stage)) + (cyc.picker_name ? ', picker ' + h(cyc.picker_name) : '') + '. Pehli pick / bill history same rehti hai.</p>' : '') + tl + qtyEditHistory(r.log) + act + '</div>' + erpPendCard(o) + pendingExecCard(o) + waitCard(o) + planCard(o) + hold + del + nb;
     var billPhotos = {};
+    if ($('mdl')) $('mdl').onclick = function () { openMgrDeliver([o], function () { vOrder(v, id); }); }; /* v58 */
+    if ($('realloc')) $('realloc').onclick = function () { var pn = whoVal('w_rpk'); if (!pn) return toast('Picker chunein', 'err'); var cp = $('w_rcp') ? whoVal('w_rcp') : ''; var pu = userByName(pn, ['picker']); var d = cpPayload(cp, { id: o.id, action: 'allocate', picker_name: pn }); if (pu) d.picker_id = pu.id; this.disabled = true; call('step', d).then(function () { toast('Re-allocate ho gaya'); vOrder(v, id); }).catch(fail); }; /* v58 manager re-allocate */
     if (mine && (nx === 'pack' || (nx === 'check' && hasCP2()))) bindPackBoxInputs();
     if (mine && nx === 'bill' && isStore(o)) bindPhotoInputs(billPhotos);
     if (mine && nx === 'bill') bindInvEditor($('ob_inv')); /* v50 */
@@ -2381,7 +2395,7 @@ function vStoreQueue(v) {
     function draw() {
       syncDateRow();
       var r = qRange(k, d1, d2);
-      var base = r ? list.filter(function (o) { var d = String(o.order_date || ''); return d >= r[0] && d <= r[1]; }) : list;
+      var base = r ? list.filter(function (o) { return qDateIn(o, r, k); }) : list; /* v58 */
       var mid = base.filter(function (o) { return storeMatch(o, stn, sq); });
       var leftList = ((left && left.orders) || []).filter(function (o) { return storeMatch(o, stn, sq); });
       $('sqstages').innerHTML = stageOpts.map(function (s) {
@@ -2625,7 +2639,7 @@ function hubPctClass(p) { if (p === '' || p == null) return ''; return p >= 90 ?
 function hubBar(p) { if (p === '' || p == null) return ''; var w = Math.max(0, Math.min(100, Number(p) || 0)); return '<div class="hub-bar"><i style="width:' + w + '%"></i></div>'; }
 function perfMode() {
   var q = hashQuery();
-  return { mode: q.mode === 'range' || q.mode === 'day' ? q.mode : 'mtd', from: q.from || '', to: q.to || '', date: q.date || today(), role: q.role || '', person: q.person || '' };
+  return { mode: q.mode === 'range' || q.mode === 'day' || q.mode === 'month' ? q.mode : 'mtd', month: /^\d{4}-\d{2}$/.test(q.month || '') ? q.month : today().slice(0, 7), from: q.from || '', to: q.to || '', date: q.date || today(), role: q.role || '', person: q.person || '' };
 }
 function perfGo(patch) {
   var c = Object.assign(perfMode(), patch || {}), q = ['mode=' + encodeURIComponent(c.mode)];
@@ -2634,6 +2648,7 @@ function perfGo(patch) {
     q.push('to=' + encodeURIComponent(c.to || today()));
   }
   if (c.mode === 'day') q.push('date=' + encodeURIComponent(c.date || today()));
+  if (c.mode === 'month') q.push('month=' + encodeURIComponent(c.month || today().slice(0, 7)));
   if (c.role) q.push('role=' + encodeURIComponent(c.role));
   if (c.person) q.push('person=' + encodeURIComponent(c.person));
   go('/perf?' + q.join('&'));
@@ -2643,6 +2658,7 @@ function vPerf(v) {
   var f = perfMode(), payload = { mode: f.mode };
   if (f.mode === 'range') { payload.from = f.from; payload.to = f.to; }
   if (f.mode === 'day') payload.date = f.date;
+  if (f.mode === 'month') { payload.mode = 'mtd'; payload.month = f.month; } /* v58 monthwise */
   call('performance', payload).then(function (d) { renderPerf(v, d, f); }).catch(function (e) {
     if (/Unknown action/i.test((e && e.message) || '')) {
       v.innerHTML = '<div class="hub"><div class="hub-hero"><div><div class="hub-kicker">IM Warehouse</div><h2>Performance</h2></div></div><div class="hub-card"><p>Yeh tab backend ke naye version (Code_v35) ke baad chalega. Apps Script mein <b>Code_v35.gs</b> paste karke deploy karein (Manage deployments, pencil, New version). Schema change nahi hai.</p></div></div>';
@@ -2668,9 +2684,10 @@ function renderPerf(v, d, f) {
     '<button class="sm hub-btn" id="px" style="flex:0">Export CSV</button></div>' +
     '<div class="hub-controls">' +
       '<div><label>Period</label><div class="hub-seg" id="pm">' +
-        [['mtd', 'MTD'], ['range', 'Date range'], ['day', 'Specific date']].map(function (x) { return '<button type="button" data-mode="' + x[0] + '" class="' + (f.mode === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') +
+        [['mtd', 'MTD'], ['month', 'Month'], ['range', 'Date range'], ['day', 'Specific date']].map(function (x) { return '<button type="button" data-mode="' + x[0] + '" class="' + (f.mode === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') +
       '</div></div>' +
       (f.mode === 'range' ? '<div><label>From</label><input type="date" id="pf" value="' + h(f.from || range.from || '') + '"></div><div><label>To</label><input type="date" id="pt" value="' + h(f.to || range.to || '') + '"></div>' : '') +
+      (f.mode === 'month' ? '<div><label>Month</label><input type="month" id="pmo" value="' + h(f.month) + '"></div>' : '') +
       (f.mode === 'day' ? '<div><label>Date</label><input type="date" id="pd" value="' + h(f.date || range.from || today()) + '"></div>' : '') +
       '<div><label>Role</label><select id="pr">' + roles.map(function (r) { return '<option value="' + h(r) + '"' + (f.role === r ? ' selected' : '') + '>' + h(roleLbl[r]) + '</option>'; }).join('') + '</select></div>' +
       '<div><label>Person</label><select id="pp"><option value="">Sab log</option>' + names.map(function (n) { return '<option value="' + h(n) + '"' + (f.person === n ? ' selected' : '') + '>' + h(n) + '</option>'; }).join('') + '</select></div>' +
@@ -2701,6 +2718,7 @@ function renderPerf(v, d, f) {
   if ($('pf')) $('pf').onchange = function () { perfGo({ from: val('pf'), to: val('pt') }); };
   if ($('pt')) $('pt').onchange = function () { perfGo({ from: val('pf'), to: val('pt') }); };
   if ($('pd')) $('pd').onchange = function () { perfGo({ date: val('pd') }); };
+  if ($('pmo')) $('pmo').onchange = function () { if (val('pmo')) perfGo({ month: val('pmo') }); };
   $('pr').onchange = function () { perfGo({ role: val('pr') }); };
   $('pp').onchange = function () { perfGo({ person: val('pp') }); };
   $('px').onclick = function () {
@@ -2720,12 +2738,13 @@ function renderPerf(v, d, f) {
 var FUL = { key: '', data: null, at: 0, tab: 'sum', q: '', sort: {}, cust: '' };
 function fulMode() {
   var q = hashQuery();
-  return { mode: q.mode === 'range' || q.mode === 'day' ? q.mode : 'mtd', from: q.from || '', to: q.to || '', date: q.date || today(), brand: q.brand || '', kind: q.kind === 'store' || q.kind === 'dealer' ? q.kind : 'all' };
+  return { mode: q.mode === 'range' || q.mode === 'day' || q.mode === 'month' ? q.mode : 'mtd', month: /^\d{4}-\d{2}$/.test(q.month || '') ? q.month : today().slice(0, 7), from: q.from || '', to: q.to || '', date: q.date || today(), brand: q.brand || '', kind: q.kind === 'store' || q.kind === 'dealer' ? q.kind : 'all' };
 }
 function fulGo(patch) {
   var c = Object.assign(fulMode(), patch || {}), q = ['mode=' + encodeURIComponent(c.mode)];
   if (c.mode === 'range') { q.push('from=' + encodeURIComponent(c.from || today().slice(0, 7) + '-01')); q.push('to=' + encodeURIComponent(c.to || today())); }
   if (c.mode === 'day') q.push('date=' + encodeURIComponent(c.date || today()));
+  if (c.mode === 'month') q.push('month=' + encodeURIComponent(c.month || today().slice(0, 7)));
   if (c.brand) q.push('brand=' + encodeURIComponent(c.brand));
   if (c.kind !== 'all') q.push('kind=' + encodeURIComponent(c.kind));
   go('/ful?' + q.join('&'));
@@ -2764,6 +2783,7 @@ function vFul(v) {
   var f = fulMode(), payload = { mode: f.mode, kind: f.kind };
   if (f.mode === 'range') { payload.from = f.from; payload.to = f.to; }
   if (f.mode === 'day') payload.date = f.date;
+  if (f.mode === 'month') { payload.mode = 'mtd'; payload.month = f.month; } /* v58 monthwise */
   if (f.brand) payload.brand = f.brand;
   var key = JSON.stringify(payload);
   if (FUL.data && FUL.key === key && Date.now() - FUL.at < 120000) return renderFul(v, FUL.data, f);
@@ -2784,8 +2804,9 @@ function renderFul(v, d, f) {
     '<div class="hub-hero"><div><div class="hub-kicker">IM Warehouse</div><h2>Order vs fulfilment</h2><div class="small muted" style="margin-top:4px">' + h(period) + ' • order date se</div></div>' +
     '<button class="sm hub-btn" id="fx" style="flex:0">Export CSV</button></div>' +
     '<div class="hub-controls">' +
-      '<div><label>Period</label><div class="hub-seg" id="fm">' + [['mtd', 'MTD'], ['range', 'Date range'], ['day', 'Specific date']].map(function (x) { return '<button type="button" data-mode="' + x[0] + '" class="' + (f.mode === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
+      '<div><label>Period</label><div class="hub-seg" id="fm">' + [['mtd', 'MTD'], ['month', 'Month'], ['range', 'Date range'], ['day', 'Specific date']].map(function (x) { return '<button type="button" data-mode="' + x[0] + '" class="' + (f.mode === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
       (f.mode === 'range' ? '<div><label>From</label><input type="date" id="ff" value="' + h(f.from || range.from || '') + '"></div><div><label>To</label><input type="date" id="ft" value="' + h(f.to || range.to || '') + '"></div>' : '') +
+      (f.mode === 'month' ? '<div><label>Month</label><input type="month" id="fmo" value="' + h(f.month) + '"></div>' : '') +
       (f.mode === 'day' ? '<div><label>Date</label><input type="date" id="fd" value="' + h(f.date || range.from || today()) + '"></div>' : '') +
       '<div><label>Brand</label><select id="fb"><option value="">Saare brands</option>' + brands.map(function (b) { return '<option' + (f.brand === b ? ' selected' : '') + '>' + h(b) + '</option>'; }).join('') + '</select></div>' +
       '<div><label>Orders</label><div class="hub-seg" id="fk">' + [['all', 'Sab'], ['dealer', 'Dealer'], ['store', 'Store']].map(function (x) { return '<button type="button" data-kind="' + x[0] + '" class="' + (f.kind === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
@@ -2809,6 +2830,7 @@ function renderFul(v, d, f) {
   if ($('ff')) $('ff').onchange = function () { fulGo({ from: val('ff'), to: val('ft') }); };
   if ($('ft')) $('ft').onchange = function () { fulGo({ from: val('ff'), to: val('ft') }); };
   if ($('fd')) $('fd').onchange = function () { fulGo({ date: val('fd') }); };
+  if ($('fmo')) $('fmo').onchange = function () { if (val('fmo')) fulGo({ month: val('fmo') }); };
   $('fb').onchange = function () { fulGo({ brand: val('fb') }); };
   fulBody(v, d, f);
 }
@@ -3920,6 +3942,91 @@ function drawRPDetail(v, r) {
 }
 // non-admin logout: long-press title
 $('title').addEventListener('click', function () { if (S.user && confirm('Logout karein?')) signOut(); });
+// ---------------- v58: carry forward (last month's HOLD + not executed orders), manager Mark Delivered, Monthwise MIS. Pairs with backend Code_v55
+/** Order date yyyy-mm-dd (ISO or dd-mm-yyyy), else created_at. */
+function oYmd(o) { if (!o) return ''; var s = String(o.order_date || o.created_at || '').trim(), x; if ((x = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s))) return x[1] + '-' + ('0' + Number(x[2])).slice(-2) + '-' + ('0' + Number(x[3])).slice(-2); if ((x = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/.exec(s))) return (x[3].length === 2 ? '20' + x[3] : x[3]) + '-' + ('0' + Number(x[2])).slice(-2) + '-' + ('0' + Number(x[1])).slice(-2); return ''; }
+function curMonthKey() { return today().slice(0, 7); }
+/** Order from an earlier month still HOLD / not executed (not delivered / cancelled), or delivered with open leftover: carried into this month. Works on old backends too. */
+function isCarried(o) {
+  if (!o || o.archived_at || o.stage === 'cancelled' || o.stage === 'merged') return false;
+  if (Number(o.carried)) return true;
+  var m = oYmd(o).slice(0, 7); if (!m || m >= curMonthKey()) return false;
+  return !!Number(o.hold) || o.stage !== 'delivered' || (o.pending_status === 'open' && Number(o.pending_qty) > 0);
+}
+var MON_ = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function monLbl(mk) { mk = String(mk || ''); var m = Number(mk.slice(5, 7)); return m ? MON_[m - 1] + ' ' + mk.slice(0, 4) : mk; }
+/** Queue date filter: "Is mahine" also shows orders carried forward from last month. */
+function qDateIn(o, r, k) { var d = String(o.order_date || ''); return (d >= r[0] && d <= r[1]) || (k === 'month' && isCarried(o)); }
+function hasMgrDeliver() { return feat('mgr_deliver'); }
+/** Manager / admin direct Delivered: any open stage (HOLD too); a delivered order from last month can be cleared out of the current month. */
+function canMgrDeliverUi(o) {
+  if (!isMgr() || !hasMgrDeliver() || !o || o.stage === 'cancelled' || o.stage === 'merged' || o.archived_at) return false;
+  return o.stage !== 'delivered' || oYmd(o).slice(0, 7) < curMonthKey();
+}
+function openMgrDeliver(orders, after) {
+  var ok = (orders || []).filter(canMgrDeliverUi); if (!ok.length) return toast('Inme se koi order Delivered mark nahi ho sakta', 'err');
+  var old = ok.filter(function (o) { return oYmd(o).slice(0, 7) < curMonthKey(); }).length;
+  var note = prompt(ok.length + ' order Delivered mark karein (manager)?' + (old ? '\n' + old + ' pichhle mahine ke orders current month se hat jayenge (archive).' : '') + '\nHOLD ho to hat jayega. Note / reason (optional):', '');
+  if (note === null) return;
+  call('markDelivered', { ids: ok.map(function (o) { return o.id; }), note: note, done_by: (S.user && S.user.name) || '' }).then(function (r) {
+    toast('Delivered: ' + r.delivered + (r.archived ? ' • current month se hataye: ' + r.archived : '') + (r.skipped_count ? ' • skip ' + r.skipped_count : ''));
+    if (r.skipped_count) sheet('<h3>Skip: ' + r.skipped_count + '</h3>' + r.skipped.map(function (x) { return '<div class="chk">' + h(x.track_no || '#' + x.id) + ' <span class="small">' + h(x.dealer_name || '') + '</span> <span class="small short">' + h(x.reason) + '</span></div>'; }).join(''));
+    if (after) after();
+  }).catch(function (e) { if (isUnknownAction(e)) return toast('Mark Delivered ke liye naya backend (Code_v55) deploy karein.', 'err'); fail(e); });
+}
+var MIS = { q: '', kind: '', st: '' };
+function misGo(m) { go('/mis' + (m ? '?month=' + encodeURIComponent(m) : '')); }
+function vMis(v) {
+  if (!isMgr()) return go('/q');
+  var q = hashQuery(), month = /^\d{4}-\d{2}$/.test(q.month || '') ? q.month : '';
+  v.innerHTML = '<div class="hub"><div class="hub-hero"><div><div class="hub-kicker">MIS reports</div><h2>Monthwise MIS</h2></div></div><p class="muted">Load ho raha hai…</p></div>';
+  call('misMonthly', month ? { month: month, months: 12 } : { months: 12 }).then(function (d) { renderMis(v, d); }).catch(function (e) {
+    if (isUnknownAction(e)) { v.innerHTML = '<div class="hub"><div class="hub-hero"><div><div class="hub-kicker">MIS reports</div><h2>Monthwise MIS</h2></div></div><div class="hub-card"><p>Yeh tab backend ke naye version (Code_v55) ke baad chalega. Apps Script mein <b>Code_v55.gs</b> paste karke deploy karein (Manage deployments, pencil, New version). Tab tak Performance / Fulfilment mein <b>Month</b> filter use karein.</p></div></div>'; return; }
+    fail(e);
+  });
+}
+function misRowsFilter(orders, f) {
+  var s = String(f.q || '').trim().toUpperCase();
+  return (orders || []).filter(function (o) {
+    if (f.kind && o.kind !== f.kind) return false;
+    if (f.st === 'hold' ? !Number(o.hold) || o.status !== 'open' : f.st && o.status !== f.st) return false;
+    return !s || (o.dealer_name + ' ' + o.order_no + ' ' + o.track_no + ' ' + o.brands + ' ' + o.source).toUpperCase().indexOf(s) >= 0;
+  });
+}
+function renderMis(v, d) {
+  var sm = (d.detail && d.detail.summary) || {}, rows = d.rows || [], sel = d.month;
+  function kpi(t, val, sub, cls) { return '<div class="hub-kpi ' + (cls || '') + '"><div class="t">' + h(t) + '</div><div class="v">' + val + '</div><div class="s">' + sub + '</div></div>'; }
+  v.innerHTML = '<div class="hub"><div class="hub-hero"><div><div class="hub-kicker">MIS reports</div><h2>Monthwise MIS</h2><div class="small muted" style="margin-top:4px">' + h(monLbl(sel)) + (sm.running ? ' (chal raha mahina, aaj tak)' : '') + ' • order month + carry forward</div></div><button class="sm hub-btn" id="misx" style="flex:0">Export CSV</button></div>' +
+    '<div class="hub-controls"><div><label>Month</label><select id="mism">' + (d.months || []).map(function (m) { return '<option value="' + h(m) + '"' + (m === sel ? ' selected' : '') + '>' + h(monLbl(m)) + (m === d.current ? ' (current)' : '') + '</option>'; }).join('') + '</select></div>' +
+    '<div><label>Search</label><input id="misq" placeholder="Dealer / order / brand" value="' + h(MIS.q) + '"></div>' +
+    '<div><label>Orders</label><select id="misk"><option value="">Sab</option><option value="received"' + (MIS.kind === 'received' ? ' selected' : '') + '>Is mahine aaye</option><option value="carried"' + (MIS.kind === 'carried' ? ' selected' : '') + '>Carry forward (purane)</option></select></div>' +
+    '<div><label>Status</label><select id="miss"><option value="">Sab</option><option value="open"' + (MIS.st === 'open' ? ' selected' : '') + '>Open (not executed)</option><option value="hold"' + (MIS.st === 'hold' ? ' selected' : '') + '>HOLD</option><option value="delivered"' + (MIS.st === 'delivered' ? ' selected' : '') + '>Delivered</option><option value="cancelled"' + (MIS.st === 'cancelled' ? ' selected' : '') + '>Cancelled</option></select></div></div>' +
+    '<div class="hub-kpis" id="miskpi">' +
+      kpi('Carried in', sm.carried_in || 0, pcs(sm.carried_in_pcs || 0) + ' • pichhle mahino se' + (sm.carried_in_hold ? ' • ' + sm.carried_in_hold + ' HOLD' : ''), 'hub-warnk') +
+      kpi('Received', sm.received || 0, pcs(sm.received_pcs || 0) + ' • is mahine ke orders', 'hub-gold') +
+      kpi('Delivered', sm.delivered || 0, (sm.delivered_own || 0) + ' is mahine ke + ' + (sm.delivered_carried || 0) + ' carried' + (sm.mgr_delivered ? ' • ' + sm.mgr_delivered + ' manager ne mark kiye' : ''), 'hub-good') +
+      kpi('Billed', sm.billed || 0, pcs(sm.billed_qty || 0) + ' billed', '') +
+      kpi('Cancelled', sm.cancelled || 0, 'is mahine cancel', '') +
+      kpi(sm.running ? 'Open now' : 'Carried out', sm.carried_out || 0, pcs(sm.carried_out_pcs || 0) + (sm.running ? (sm.hold_out ? ' • ' + sm.hold_out + ' HOLD' : '') + ' • abhi pending' : ' • agle mahine carry'), 'hub-danger') +
+    '</div>' +
+    '<div class="hub-card"><div class="hub-head"><h3>Month-wise summary</h3><span class="small muted">Row dabayein = us mahine ka filter</span></div><div class="tw"><table id="mist"><thead><tr><th>Month</th><th>Carried in</th><th>Received</th><th>Delivered (own + carried)</th><th>Cancelled</th><th>Billed pcs</th><th>Carried out / open</th><th>Executed %</th></tr></thead><tbody>' +
+      rows.map(function (r) { return '<tr data-m="' + h(r.month) + '" style="cursor:pointer' + (r.month === sel ? ';background:var(--line)' : '') + '"><td><strong>' + h(monLbl(r.month)) + '</strong>' + (r.running ? ' <span class="hub-badge hub-warn">current</span>' : '') + '</td><td>' + r.carried_in + '</td><td>' + r.received + ' <span class="small muted">' + pcs(r.received_pcs) + '</span></td><td>' + r.delivered + ' <span class="small muted">(' + r.delivered_own + ' + ' + r.delivered_carried + ')</span></td><td>' + r.cancelled + '</td><td>' + fulNum(r.billed_qty) + '</td><td>' + r.carried_out + (r.hold_out ? ' <span class="small short">' + r.hold_out + ' HOLD</span>' : '') + '</td><td>' + fulPctCell(r.exec_pct) + '</td></tr>'; }).join('') + '</tbody></table></div></div>' +
+    ((d.detail && d.detail.brands && d.detail.brands.length) ? '<div class="hub-card"><div class="hub-head"><h3>Brand-wise (' + h(monLbl(sel)) + ')</h3></div>' + table(d.detail.brands, [['brand', 'Brand'], ['received_pcs', 'Received pcs', fulNum], ['carried_pcs', 'Carried in pcs', fulNum]]) + '</div>' : '') +
+    '<div class="hub-card"><div class="hub-head"><h3>Orders (<span id="misn">0</span>)</h3></div><div id="misl"></div></div></div>';
+  function drawL() {
+    var f = misRowsFilter((d.detail && d.detail.orders) || [], MIS);
+    $('misn').textContent = f.length + (d.detail && d.detail.total > f.length ? ' / ' + d.detail.total : '');
+    $('misl').innerHTML = f.length ? table(f.slice(0, 500), [['id', 'Order', function (x, r) { return '<a href="#/o/' + x + '"><b>' + h(r.track_no || '#' + x) + '</b></a><div class="small muted">' + h(r.order_no) + '</div>'; }], ['order_date', 'Date', dmy], ['kind', 'Type', function (x, r) { return x === 'carried' ? '<span class="hub-badge hub-warn">↪ Carry fwd ' + h(monLbl(r.order_month)) + '</span>' : 'Is mahine'; }], ['dealer_name', 'Dealer'], ['brands', 'Brand'], ['pcs', 'Pcs', fulNum], ['status', 'Status', function (x, r) { return x === 'delivered' ? '<span class="hub-badge hub-ok">Delivered ' + h(dmy(r.delivered_day)) + '</span>' + (r.mgr_delivered ? ' <span class="small muted">manager</span>' : '') : x === 'cancelled' ? '<span class="hub-badge">Cancelled</span>' : '<span class="hub-badge hub-bad">Open</span>' + (Number(r.hold) ? ' <span class="short">HOLD</span>' : ''); }], ['stage', 'Stage abhi', function (x) { return h(stageLbl(x)); }]]) : '<p class="muted small">Is filter mein koi order nahi.</p>';
+    return f;
+  }
+  var shown = drawL();
+  $('mism').onchange = function () { misGo(this.value); };
+  Array.prototype.forEach.call(document.querySelectorAll('#mist [data-m]'), function (tr) { tr.onclick = function () { misGo(tr.getAttribute('data-m')); }; });
+  $('misq').oninput = debounce(function () { MIS.q = val('misq'); shown = drawL(); }, 180);
+  $('misk').onchange = function () { MIS.kind = this.value; shown = drawL(); };
+  $('miss').onchange = function () { MIS.st = this.value; shown = drawL(); };
+  $('misx').onclick = function () { csv(shown.map(function (o) { return { month: sel, type: o.kind, order_month: o.order_month, tracking_no: o.track_no, order_no: o.order_no, order_date: o.order_date, dealer: o.dealer_name, brands: o.brands, pcs: o.pcs, status: o.status, delivered_day: o.delivered_day, hold: o.hold, stage_now: o.stage }; }), 'mis-' + sel); };
+}
 bindOrderCardClicks();
 route();
 })();
