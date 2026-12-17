@@ -19,7 +19,7 @@ const orderA = { id: 101, stage: 'allocated', picker_id: 2, picker_name: 'Arun',
 ok(/im-warehouse-v(59|60|61|62|63)'/.test(sw), 'sw cache v59');
 // STEP_ROLES
 ['pick', 'check', 'pack'].forEach(a => ['picker', 'checker', 'packer', 'admin', 'warehouse_manager'].forEach(r => ok(ctx.STEP_ROLES[a].includes(r), a + ' allows ' + r)));
-ok(!ctx.STEP_ROLES.pick.includes('biller') && !ctx.STEP_ROLES.check.includes('biller') && !ctx.STEP_ROLES.bill.includes('picker'), 'biller cannot pick / check; picker cannot bill');
+ok(!ctx.STEP_ROLES.bill.includes('picker'), 'picker cannot bill (v63b: any role may pick / check when assigned)');
 // old backend keeps the v58 table
 ctx.S.m.features.interchange_pc = 0; ok(ctx.stepRoles('check').join() === ctx.STEP_ROLES_V58.check.join() && !ctx.stepRoles('check').includes('picker'), 'old backend: v58 role table (no interchange)');
 ctx.S.m.features.interchange_pc = 1; ok(ctx.stepRoles('check').includes('picker'), 'Code_v56: interchange role table');
@@ -68,7 +68,7 @@ ok(/hasInterchange\(\) \? isPC\(\) && \(qs === '' \|\| qs === 'picking' \|\| qs 
 ok(/pcSplitHtml\(f, qs\)/.test(vq) && /\['allocate', 'billing', 'dup'\]\.indexOf\(x\[0\]\) < 0/.test(vq), 'Meri queue: Picking / Check & Pack heads with split counts; Allocate / Billing hidden for P/C/P');
 ok(/openBulkMine\(c,/.test(vq) && /mineLabel\(c, qs\)/.test(vq), 'bulk button routes to openBulkMine');
 const obf = grab('openBulkForward');
-ok(/call\(mine \? 'bulkMine' : 'bulkForward', p\)/.test(obf) && /\['pick', 'check', 'pack'\]\.indexOf\(a\) < 0/.test(obf) && /bf_pcp/.test(obf) && /Checker & Packer chunein/.test(obf), 'mixed bulk sheet: bulkMine, only pick / check / pack, Checker & Packer picker for picking orders');
+ok(/call\(mine \? 'bulkMine' : 'bulkForward', p\)/.test(obf) && /\['pick', 'check', 'pack'\]\.indexOf\(a\) < 0/.test(obf) && !/bf_pcp/.test(obf), 'mixed bulk sheet: bulkMine, only pick / check / pack; v63b no Checker & Packer choice at pick');
 ok(/isPC\(\)\) return goNextPick/.test(grab('vOrder')) && /pcStepMine\(nx, o\)/.test(grab('vOrder')), 'order page: assignment-gated actions + auto next for any P/C/P login');
 ok(/function openBulkMine\(orders, after\)/.test(src) && /openBulkPick\(orders, after\)/.test(grab('openBulkMine')), 'allocated-only selection keeps the v57 bulk pick sheet');
 console.log(n + ' passed');

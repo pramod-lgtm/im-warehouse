@@ -24,7 +24,7 @@ ok(ctx.nextPickOrder(L, 5).id === 3, 'auto next: urgent first, skips hold, picke
 ok(ctx.nextPickOrder(L.filter(o => o.id !== 3), 5).id === 1, 'auto next: oldest allocated');
 ok(ctx.nextPickOrder([{ id: 5, stage: 'allocated' }], 5) === null, 'auto next: none left');
 ok(/goNextPick\(o\.id\)/.test(grab('vOrder')) && /nx === 'pick' && isPC\(\)/.test(grab('vOrder')), 'picker pick success opens next order');
-ok(/bulkMine/.test(grab('openBulkPick')) && /Number\(o\.hold\)/.test(grab('openBulkPick')) && /Checker & Packer chunein/.test(grab('openBulkPick')), 'bulk pick: own queue, hold skipped, assignee required');
+ok(/bulkMine/.test(grab('openBulkPick')) && /Number\(o\.hold\)/.test(grab('openBulkPick')) && !/Checker & Packer chunein/.test(grab('openBulkPick')), 'bulk pick: own queue, hold skipped; v63b: no Checker & Packer choice (allocated at Allocate)');
 ok(ctx.brandFromText('Trilo Padded Bra 32B') === 'TRYLO' && ctx.brandFromText('C9 Brief M') === 'C9' && ctx.brandFromText('Plain') === '', 'brand from item text');
 const map = { invoice_no: 'Inv', bill_date: 'Date', dealer: 'Party', qty: 'Qty', value: 'Val', item: 'Item', brand: '' };
 const rows = [{ Inv: 'A1', Date: '05-12-2026', Party: 'Gupta', Qty: 5, Val: 500, Item: 'TRILO bra' }, { Inv: 'A1', Date: '05-12-2026', Party: 'Gupta', Qty: 3, Val: 300, Item: 'C9 brief' }, { Inv: 'A2', Date: '05-12-2026', Party: 'Gupta', Qty: 2, Val: 200, Item: 'no brand' }];

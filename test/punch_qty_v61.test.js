@@ -8,7 +8,7 @@ const users = [{ id: 1, name: 'Jeeva', username: 'jeeva', role: 'picker' }, { id
 const feats = { punch_pickup_qty: 1, strict_flow: 1, strict_queue: 1, interchange_pc: 1 };
 const ctx = { S: { user: users[0], m: { features: feats, users } }, R: 'picker', Date, h: s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), pcs: n => (n === '' || n == null ? '-' : n) + ' pcs' };
 vm.createContext(ctx);
-vm.runInContext('function role() { return R; }\n' + ['feat', 'hasId', 'nameKey', 'meIs', 'amPicker', 'amCP', 'billerAssignee', 'amBillerOk', 'hasPunchQty', 'hasStrictFlow', 'puBadge', 'puAllocNote', 'pcStepMine', 'isPC', 'strictQ', 'wlUserById', 'userByName', 'wlWho', 'hasInterchange'].map(grab).join('') + line('var PC_ROLES = '), ctx);
+vm.runInContext('function role() { return R; }\n' + ['feat', 'hasId', 'nameKey', 'meIs', 'amPicker', 'amCP', 'billerAssignee', 'amBillerOk', 'hasPunchQty', 'hasStrictFlow', 'puBadge', 'puAllocNote', 'pcStepMine', 'isMgr', 'isPC', 'strictQ', 'wlUserById', 'userByName', 'wlWho', 'hasInterchange'].map(grab).join('') + line('var PC_ROLES = '), ctx);
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
 const as = (u, r) => { ctx.S.user = u; ctx.R = r || u.role; };
 const [jeeva, arun, naveen, rakesh] = users;
