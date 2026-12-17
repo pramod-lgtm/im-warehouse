@@ -13,12 +13,12 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
 const as = (u, r) => { ctx.S.user = u; ctx.R = r || u.role; };
 const [jeeva, arun, naveen, rakesh] = users;
 
-ok(/im-warehouse-v(61|62)'/.test(sw), 'sw cache v61 or newer');
+ok(/im-warehouse-v(61|62|63)'/.test(sw), 'sw cache v61 or newer');
 // ---- meIs: id + name, stale id
 as(jeeva); ok(ctx.meIs(1, 'Jeeva') && ctx.meIs(1, '') && ctx.meIs('', 'jeeva') && !ctx.meIs('', '') && !ctx.meIs(2, 'Arun'), 'meIs: plain id / name cases unchanged');
 ok(!ctx.meIs(1, 'Arun'), 'STALE: picker_id = Jeeva + picker_name Arun -> NOT Jeeva');
 as(arun); ok(ctx.meIs(1, 'Arun'), 'STALE: picker_id = Jeeva + picker_name Arun -> Arun');
-as(jeeva); ok(ctx.meIs(1, 'Jeeva K') && ctx.meIs(1, 'Ramu'), 'id kept when the name belongs to nobody else (name without a login)');
+as(jeeva); ok(!ctx.meIs(1, 'Jeeva K') && !ctx.meIs(1, 'Ramu'), 'v63: a present name that belongs to nobody else = no login assigned (manager only), id not used');
 as(arun); ok(ctx.meIs(99, 'Arun') && !ctx.meIs(99, 'Jeeva'), 'dead id + name -> the named login');
 ok(ctx.amPicker({ picker_id: 1, picker_name: 'Arun' }) && !ctx.amPicker({ picker_id: 1, picker_name: 'Jeeva' }) , 'amPicker (Arun): stale row yes, own-id row (Jeeva) no');
 as(jeeva); ok(!ctx.amPicker({ picker_id: 1, picker_name: 'Arun' }) && ctx.amPicker({ picker_id: 1, picker_name: 'Jeeva' }), 'amPicker (Jeeva): stale row no');
@@ -40,7 +40,7 @@ ok(/Pickup qty 8/.test(ctx.puAllocNote(base)) && ctx.puAllocNote({ stage: 'punch
 // ---- workload stale id
 ctx.S.m.users = users;
 ok(ctx.wlWho({ picker_id: 1, picker_name: 'Arun' }, 'picking').key === 'u2', 'workload: stale picker_id = Jeeva + name Arun -> Arun row');
-ok(ctx.wlWho({ picker_id: 2, picker_name: 'Whoever' }, 'picking').name === 'Arun' && ctx.wlWho({ picker_name: 'Ramu' }, 'picking').key === 'n:ramu' && ctx.wlWho({ picker_id: 1, picker_name: 'Jeeva' }, 'picking').key === 'u1', 'workload: id wins for unknown names, plain cases unchanged');
+ok(ctx.wlWho({ picker_id: 2, picker_name: 'Whoever' }, 'picking').key === 'n:whoever' && ctx.wlWho({ picker_name: 'Ramu' }, 'picking').key === 'n:ramu' && ctx.wlWho({ picker_id: 1, picker_name: 'Jeeva' }, 'picking').key === 'u1', 'v63 workload: a present name decides (unknown name = its own row, not the id login), plain cases unchanged');
 // ---- source checks: workflow shape
 ok(!/preAssign|pre-assign|preassign/i.test(src), 'no pre-assign / team-assign-in-Punching option anywhere in the app');
 ok(/d\.pickup = pkm/.test(src) && /class=\"pu\"/.test(src.replace(/\\"/g, '"').replace(/class=\\"pu\\"/g, 'class="pu"')) , 'Punching order page sends d.pickup from the .pu inputs');

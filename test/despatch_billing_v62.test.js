@@ -8,7 +8,7 @@ const ctx = { S: { m: { features: { per_order_deliver_mode: 1, bill_no_invoice: 
 vm.createContext(ctx);
 vm.runInContext(['feat', 'hasPerOrderMode', 'hasBillNoInv', 'noInvoiceO', 'h', 'bdModeOpts', 'bdVehOpts', 'bdModeHtml', 'stageLbl'].map(n => { try { return grab(n); } catch (e) { return n === 'stageLbl' ? 'function stageLbl(s){return s;}' : (() => { throw e; })(); } }).join(''), ctx);
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
-ok(/const C='im-warehouse-v62'/.test(sw), 'sw cache im-warehouse-v62');
+ok(/const C='im-warehouse-v6[23]'/.test(sw), 'sw cache im-warehouse-v62');
 // ---- feature gates
 ok(ctx.hasPerOrderMode() === true && ctx.hasBillNoInv() === true, 'both gates on with backend Code_v59 flags');
 ctx.S.m.features = {}; ok(ctx.hasPerOrderMode() === false && ctx.hasBillNoInv() === false, 'gates off on an older backend (Code_v58): v61 sheets are used');

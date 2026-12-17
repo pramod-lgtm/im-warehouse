@@ -137,14 +137,10 @@ function nameKey(s) { return String(s == null ? '' : s).toLowerCase().replace(/[
 function meIs(id, name) {
   var u = S.user; if (!u) return false;
   var k = nameKey(name), nameMe = !!k && (k === nameKey(u.name) || k === nameKey(u.username));
-  if (!(id !== '' && id != null && isFinite(Number(id)))) return nameMe;
-  var idMe = Number(id) === Number(u.id); if (!k) return idMe;
-  /* v61: id AND name present. A stale id (picker_id = Jeeva but picker_name = Arun) must not leak the order to the old login: when the name belongs to ANOTHER login, trust the name (same as backend userIs_). */
-  var us = (S.m && S.m.users) || [];
-  if (idMe) return nameMe || !us.some(function (x) { return Number(x.id) !== Number(u.id) && (nameKey(x.name) === k || nameKey(x.username) === k); });
-  if (!nameMe) return false;
-  var idu = us.filter(function (x) { return Number(x.id) === Number(id); })[0];
-  return !(idu && (k === nameKey(idu.name) || k === nameKey(idu.username)));
+  /* v63: the NAME shown on the card (P: / C: / Pk:) decides. When a name is present, only the login with that exact name / username is the assignee, whatever the id says
+     (a stale picker_id = Arun with picker_name = Jeeva, where Jeeva has no login or a different spelling, used to show the order to Arun). Id is used only when the name is blank. */
+  if (k) return nameMe;
+  return id !== '' && id != null && isFinite(Number(id)) && Number(id) === Number(u.id);
 }
 function myPunch(o) { return !!o && o.stage === 'new' && !!Number(o.needs_punch) && (o.punch_user_id ? Number(o.punch_user_id) === Number(S.user && S.user.id) : meIs('', o.punch_name)); }
 /** Login (user) by exact name, preferring roles. */
@@ -196,6 +192,19 @@ function nextPickOrder(list, curId) {
     .sort(function (a, b) { return (a.priority === 'Urgent' ? 0 : 1) - (b.priority === 'Urgent' ? 0 : 1) || (a.order_date < b.order_date ? -1 : a.order_date > b.order_date ? 1 : a.id - b.id); })[0] || null;
 }
 /** v59: never advance to an order whose assigned picker is somebody else (queue is already server-filtered; this is the safety net). */
+/** v63 safety net (works with an older backend too): a picker / checker / packer login sees in Meri queue / Store orders only
+ *  Picking orders where it is the named picker, Check & Pack orders where it is the named Checker & Packer, and its own Punching orders. Admin / manager: everything. */
+function pcQueueOk(o) {
+  if (!isPC() || isMgr()) return true;
+  if (!o) return false;
+  if (o.stage === 'new' && Number(o.needs_punch)) return myPunch(o);
+  if (o.stage === 'allocated') return !Number(o.hold) && amPicker(o);
+  if (o.stage === 'picked' || o.stage === 'billed') return !Number(o.hold) && amCP(o);
+  return false;
+}
+/** v63: history / side tabs (Ready for despatch, Delivered, Cancelled, Pending leftover) for a P/C/P login: only orders it picked or checked & packed. */
+function pcHistOk(o) { if (!isPC() || isMgr()) return true; return !!o && (amPicker(o) || amCP(o) || meIs('', o.packer_name)); }
+function pcOnly(arr) { return (arr || []).filter(pcHistOk); }
 function notOthersPick(o) { if (isMgr() || !S.user) return true; return !(hasId(o.picker_id) || o.picker_name) || amPicker(o); }
 function goNextPick(curId) {
   return call('orders', {}, true).then(function (list) {
@@ -989,11 +998,15 @@ function vQueue(v) {
   loadViewData('q:' + role() + ':' + (hq.d || '') + ':' + (hq.src || '') + ':' + br0.join(','), reqs, function (res, mode) {
     var rs = res.map(pick);
     if (mode === 'refresh' && S.qdq != null && !hq.d) hq.d = S.qdq;
-    var raw = (rs[0] || []).filter(function (o) { return !isStore(o); }), dupPairs = rs[1], left = rs[2], dealerPend = rs[3], billed = rs[4] || { orders: [], count: 0 }, delivered = rs[5] || { orders: [], count: 0 }, cancelled = rs[6] || { orders: [], count: 0 };
+    var raw = (rs[0] || []).filter(function (o) { return !isStore(o); }).filter(pcQueueOk), dupPairs = rs[1], left = rs[2], dealerPend = rs[3], billed = rs[4] || { orders: [], count: 0 }, delivered = rs[5] || { orders: [], count: 0 }, cancelled = rs[6] || { orders: [], count: 0 };
     if (cancelled.error) cancelled = { orders: [], count: 0, needDeploy: 1 };
     if (left && left.orders) {
       var leftOnly = left.orders.filter(function (o) { return !isStore(o); });
       left = { orders: leftOnly, count: leftOnly.length, remaining: leftOnly.reduce(function (a, o) { return a + (Number(o.pending_qty) || 0); }, 0), erp_only: (left.erp_only || []).filter(function (o) { return !isStore(o); }) };
+    }
+    if (isPC()) { /* v63: P/C/P login: side tabs only show orders it picked / checked & packed */
+      billed = Object.assign({}, billed, { orders: pcOnly(billed.orders) }); delivered = Object.assign({}, delivered, { orders: pcOnly(delivered.orders) }); cancelled = Object.assign({}, cancelled, { orders: pcOnly(cancelled.orders) });
+      if (left && left.orders) left = Object.assign({}, left, { orders: pcOnly(left.orders), erp_only: [] });
     }
     var list = roleKeepsBilledInQueue() ? raw : raw.filter(stillInWorkQueue);
     var k = LS.getItem('imw_qf') || '', d1 = LS.getItem('imw_qd1') || '', d2 = LS.getItem('imw_qd2') || '';
@@ -1705,7 +1718,7 @@ function wlWho(o, st) {
   else if (st === 'billing') { nm = o.biller_name; }
   else return null;
   var u = hasId(id) ? wlUserById(id) : null, nu = String(nm || '').trim() ? userByName(nm) : null;
-  if (!hasId(id)) u = nu; else if (nu && (!u || (Number(u.id) !== Number(nu.id) && nameKey(u.name) !== nameKey(nm) && nameKey(u.username) !== nameKey(nm)))) u = nu; /* v61: a stale id loses to a name that belongs to another login */
+  if (String(nm || '').trim()) u = nu; /* v63: a present name decides (login with that name, else the plain name); the id only counts when the name is blank */
   if (u) return { key: 'u' + u.id, name: u.name, role: u.role };
   nm = String(nm || '').trim();
   return nm ? { key: 'n:' + nameKey(nm), name: nm, role: '' } : null;
@@ -2519,7 +2532,7 @@ function vStoreQueue(v) {
   var reqs = [{ a: 'storeOrders', d: {} }, { a: 'pendingLeft', d: { store: 1 } }, { a: 'billedOrders', d: { store: 1, ready: 1, from: br0[0], to: br0[1] } }, { a: 'billedOrders', d: { store: 1, delivered: 1, from: br0[0], to: br0[1] } }, { a: 'cancelledOrders', d: { days: 60, store: 1 } }];
   loadViewData('sq:' + role() + ':' + br0.join(','), reqs, function (res) {
     var rs = res.map(function (r, i) { if (i === 0) { if (!r.ok) throw new Error(r.error); return r.data; } if (i === 1) return r.ok ? r.data : null; return r.ok ? r.data : { error: new Error(r.error), orders: [], count: 0, from: br0[0], to: br0[1] }; });
-    var raw = (rs[0] || []).filter(isStore);
+    var raw = (rs[0] || []).filter(isStore).filter(pcQueueOk); /* v63 */
     var left = rs[1];
     if (left && left.orders) {
       var leftOnly = left.orders.filter(isStore);
@@ -2529,6 +2542,10 @@ function vStoreQueue(v) {
     var billed = rs[2] || { orders: [], count: 0 };
     var delivered = rs[3] || { orders: [], count: 0 };
     var cancelled = rs[4] || { orders: [], count: 0 }; if (cancelled.error) cancelled = { orders: [], count: 0, needDeploy: 1 };
+    if (isPC()) { /* v63 */
+      billed = Object.assign({}, billed, { orders: pcOnly(billed.orders) }); delivered = Object.assign({}, delivered, { orders: pcOnly(delivered.orders) }); cancelled = Object.assign({}, cancelled, { orders: pcOnly(cancelled.orders) });
+      if (left && left.orders) left = Object.assign({}, left, { orders: pcOnly(left.orders) });
+    }
     var k = LS.getItem('imw_sqf') || '', d1 = LS.getItem('imw_sqd1') || '', d2 = LS.getItem('imw_sqd2') || '';
     var qs = LS.getItem('imw_sqs') || '', stn = LS.getItem('imw_sqst') || '', sq = '';
     if (qs === 'billed') { qs = 'ready'; LS.setItem('imw_sqs', qs); }
