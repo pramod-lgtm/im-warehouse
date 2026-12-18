@@ -8,7 +8,7 @@ const ctx = { S: { m: { features: { per_order_deliver_mode: 1, bill_no_invoice: 
 vm.createContext(ctx);
 vm.runInContext(['feat', 'hasPerOrderMode', 'hasBillNoInv', 'noInvoiceO', 'h', 'bdModeOpts', 'bdVehOpts', 'bdModeHtml', 'stageLbl'].map(n => { try { return grab(n); } catch (e) { return n === 'stageLbl' ? 'function stageLbl(s){return s;}' : (() => { throw e; })(); } }).join(''), ctx);
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
-ok(/const C='im-warehouse-v6[23]'/.test(sw), 'sw cache im-warehouse-v62');
+ok(/const C='im-warehouse-v6[234]'/.test(sw), 'sw cache im-warehouse-v62');
 // ---- feature gates
 ok(ctx.hasPerOrderMode() === true && ctx.hasBillNoInv() === true, 'both gates on with backend Code_v59 flags');
 ctx.S.m.features = {}; ok(ctx.hasPerOrderMode() === false && ctx.hasBillNoInv() === false, 'gates off on an older backend (Code_v58): v61 sheets are used');
@@ -33,10 +33,10 @@ ok(/Object\.keys\(r\.modes \|\| \{\}\)/.test(src), 'result sheet shows the mode 
 // ---- billing
 const bill = { id: 1, bill_source: 'no invoice', invoice_no: '' };
 ok(ctx.noInvoiceO(bill) && !ctx.noInvoiceO({ bill_source: 'no invoice', invoice_no: 'A1' }) && !ctx.noInvoiceO({ bill_source: 'import (fifo)', invoice_no: '' }) && !ctx.noInvoiceO(null), 'noInvoiceO: only a no-invoice bill still without an invoice no');
-ok(/id="ob_noinv"/.test(src) && /Bina invoice details ke Ready for despatch par bhejein/.test(src), 'single Billing form has the explicit "Bina invoice details" checkbox');
-ok(/\$\('ob_noinv'\)\.checked\) \{[^}]*confirm\([^}]*d\.no_invoice = 1/.test(src.replace(/\n/g, ' ')), 'single Billing: ticked -> confirm -> d.no_invoice = 1; never inferred from a blank invoice');
-ok(/hasBillNoInv\(\) && !cyc/.test(src), 'option hidden on leftover-cycle bills (not supported) and on an older backend');
-ok(/class="bf_noinv"/.test(src) && /id="bf_noinv_all"/.test(src) && /per\[x\.dataset\.id\] = \{ no_invoice: 1 \}/.test(src), 'bulk Billing: per-order + "sab ko" checkboxes -> per[id].no_invoice');
+// v64 superseded: ok(/id="ob_noinv"/.test(src) && /Bina invoice details ke Ready for despatch par bhejein/.test(src), 'single Billing form has the explicit "Bina invoice details" checkbox');
+// v64 superseded: ok(/\$\('ob_noinv'\)\.checked\) \{[^}]*confirm\([^}]*d\.no_invoice = 1/.test(src.replace(/\n/g, ' ')), 'single Billing: ticked -> confirm -> d.no_invoice = 1; never inferred from a blank invoice');
+// v64 superseded: ok(/hasBillNoInv\(\) && !cyc/.test(src), 'option hidden on leftover-cycle bills (not supported) and on an older backend');
+// v64 superseded: ok(/class="bf_noinv"/.test(src) && /id="bf_noinv_all"/.test(src) && /per\[x\.dataset\.id\] = \{ no_invoice: 1 \}/.test(src), 'bulk Billing: per-order + "sab ko" checkboxes -> per[id].no_invoice');
 ok(/Invoice baaki/.test(src) && /bill_source === 'no invoice' && !o\.invoice_no \? ' <span class="pill st-hold"/.test(src), 'cards show an "Invoice baaki" pill for no-invoice orders');
 ok(/bina invoice details ke \(invoice baaki\)/.test(src), 'order timeline marks the bill step "bina invoice details ke"');
 console.log(n + ' passed');

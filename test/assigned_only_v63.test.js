@@ -12,7 +12,7 @@ vm.runInContext('function role() { return R; }\n' + ['nameKey', 'meIs', 'hasId',
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
 const as = (u, r) => { ctx.S.user = u; ctx.R = r || u.role; };
 const [jeeva, arun, lalit, admin] = users;
-ok(/im-warehouse-v63'/.test(sw), 'sw cache v63');
+ok(/im-warehouse-v6[34]'/.test(sw), 'sw cache v63');
 
 const bug = { id: 50, stage: 'allocated', picker_id: 2, picker_name: 'Jeeva', checker_name: 'Lalit', hold: 0 };
 as(arun); ok(!ctx.amPicker(bug) && ctx.pcHeadOf(bug) === '' && ctx.pcTag(bug) === '' && !ctx.pcQueueOk(bug), 'BUG CASE: picker_id Arun + picker_name "Jeeva" -> Arun does NOT see it in Picking (no Picking tag)');
