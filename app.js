@@ -1044,7 +1044,7 @@ function vQueue(v) {
       '<div class="row"><select id="qf"></select>' +
       '<input type="date" id="qd1" title="Date / From"><input type="date" id="qd2" title="To"></div>' +
       '<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><input id="qdl" placeholder="Dealer / customer search" style="flex:1;min-width:180px" list="qdl_list" autocomplete="off"><datalist id="qdl_list"></datalist></div>' +
-      '<div class="qhb" id="qhb"><div class="seg qhseg" id="qhold" role="group" aria-label="Hold filter"><span class="qhbl">Hold</span><button type="button" data-qh="">Sab</button><button type="button" data-qh="hold">Hold</button><button type="button" data-qh="not">Not hold</button></div><label class="qbsel"><span class="qhbl">Brand</span><select id="qb" aria-label="Brand"></select></label></div>' +
+      '<div class="qhb" id="qhb"><div class="seg qhseg" id="qhold" role="group" aria-label="Hold filter"><span class="qhbl">Hold</span><button type="button" data-qh="">Sab</button><button type="button" data-qh="hold">Hold</button><button type="button" data-qh="not">Not hold</button><button type="button" data-qh="cl">Credit approval</button></div><label class="qbsel"><span class="qhbl">Brand</span><select id="qb" aria-label="Brand"></select></label></div>' +
       '<div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px" id="qstages"></div>' +
       '<p class="small" id="qsum"></p><div id="qlst"></div>';
     function qStageOk(o, st) {
@@ -1080,7 +1080,7 @@ function vQueue(v) {
     function qHBOk(o) { return qHoldOk(o, qh) && qBrandOk(o, qb); }
     function qHBBits() {
       var b = [];
-      if (qh) b.push(qh === 'hold' ? 'Hold' : 'Not hold');
+      if (qh) b.push(qh === 'hold' ? 'Hold' : qh === 'cl' ? 'Credit approval' : 'Not hold');
       if (qb) b.push('brand ' + h(qb === Q_BRAND_NONE ? 'nahi' : qb));
       return b;
     }

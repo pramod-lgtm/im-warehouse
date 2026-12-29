@@ -123,7 +123,7 @@ assert.strictEqual(proc.credit_note_no, 'CN-2627-01');
 assert.throws(() => W.rp.rpProcessPatch(rpPlan.inserts[0], {}, biller, '2026-12-29T09:00:00Z'), /qty ya value/);
 
 // 6. Frontend checks (sw v66 + brandwise CL + returns CN UI)
-assert.ok(swJs.includes("im-warehouse-v66"), 'sw.js cache bumped to v66');
+assert.ok(swJs.includes("im-warehouse-v67"), "sw.js cache bumped to v67");
 assert.ok(appJs.includes("rpProcess"), 'app.js calls rpProcess');
 assert.ok(appJs.includes("cl_detail_json"), 'app.js renders brand-wise CL detail');
 assert.ok(appJs.includes("o.cl_stage === 'billing'"), 'app.js handles billing-stage CL gate');
