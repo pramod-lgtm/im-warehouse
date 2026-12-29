@@ -266,7 +266,7 @@ function clBlocked(o) { return !!o && !isStore(o) && (o.cl_status === 'pending' 
 function isClApprover() { var u = S.user || {}; if (u.role === 'admin') return true; return /^pandey/i.test(String(u.username || '').trim()) || /^pandey/i.test(String(u.name || '').trim()); }
 function clBadge(o) {
   if (!o || !o.cl_status || isStore(o)) return '';
-  if (o.cl_status === 'pending') return ' <span class="pill st-hold" title="Order estimated value dealer ki 3-month credit limit se upar hai. Pandeyji / Admin approval zaroori hai.">⚠ Above credit limit</span>';
+  if (o.cl_status === 'pending') return ' <span class="pill st-hold" title="' + h(o.cl_brands || 'Monthly brand credit limit se upar hai. Pandeyji / Admin approval zaroori hai.') + '">⚠ ' + (o.cl_stage === 'billing' ? 'Billing above limit' : 'Above credit limit') + '</span>';
   if (o.cl_status === 'no_limit') return ' <span class="pill st-hold" title="Dealer ki last-year sale nahi hai (no credit limit). Pandeyji / Admin approval zaroori hai.">⚠ No credit limit</span>';
   if (o.cl_status === 'rejected') return ' <span class="pill st-cancelled" title="' + h('Credit rejected: ' + (o.cl_note || '')) + '">✕ Credit rejected</span>';
   if (o.cl_status === 'approved') return ' <span class="pill" style="background:#e6f4ea;color:#1e7e34" title="' + h('Approved by ' + (o.cl_by || '')) + '">✓ Credit approved</span>';
@@ -276,9 +276,10 @@ function clSummaryLine(o) {
   if (!o || !clBlocked(o)) return '';
   var ev = Number(o.cl_est_val || o.ordered_value) || 0, lim = Number(o.cl_limit) || 0;
   var os = (o.cl_net_os !== '' && o.cl_net_os != null) ? ' • O/S ' + inr(o.cl_net_os) : '';
+  var bInfo = o.cl_brands ? h(o.cl_brands) + (os ? ' ' + os : '') : (o.cl_status === 'no_limit' ? 'No credit limit set (est. ' + inr(ev) + os + ')' : 'Est. ' + inr(ev) + ' > Limit ' + inr(lim) + os);
   var msg = o.cl_status === 'rejected'
     ? 'Credit rejected (' + h(o.cl_by || '') + '): ' + h(o.cl_note || '')
-    : (o.cl_status === 'no_limit' ? 'No credit limit set (est. ' + inr(ev) + os + ') — Pandeyji approval baaki' : 'Est. ' + inr(ev) + ' > Limit ' + inr(lim) + os + ' — Pandeyji approval baaki');
+    : (bInfo + (o.cl_stage === 'billing' ? ' [Billing gate]' : '') + ' — Pandeyji approval baaki');
   return '<div class="small short">🔒 ' + msg + '</div>';
 }
 function badges(o) { return ' <span class="pill src">' + h(srcOf(o)) + '</span>' + clBadge(o) + (o.bill_source === 'no invoice' && !o.invoice_no ? ' <span class="pill st-hold" title="Bina invoice details ke Ready for despatch par bheja gaya. Invoice baad mein Billing import se judega.">🧾 Invoice baaki</span>' : '') + (o.priority === 'Urgent' ? ' <span class="pill st-hold">URGENT</span>' : '') + ((o.dups || []).length ? ' <span class="pill st-hold" title="Same dealer, overlapping items / amount, paas ki date">⚠ Possible duplicate</span>' : '') + (o.pending_status === 'open' && Number(o.pending_qty) > 0 ? ' <span class="pill st-hold">Pending leftover ' + pcs(o.pending_qty) + '</span>' : '') + (o.pending_status === 'complete' ? ' <span class="pill" style="background:#e6f4ea;color:#1e7e34">Pending complete</span>' : '') + ((o.pending_tag || Number(o.parent_order_id) > 0) ? ' <span class="pill pe" style="background:#efe3ff;color:#5b2a86" title="' + h('Purana order: ' + (o.parent_order_no || '')) + '">↩ Pending executed</span>' : '') + ((Number(o.carried) || (o.carry_month && o.stage !== 'delivered' && o.stage !== 'cancelled')) ? ' <span class="pill" style="background:#fff4e0;color:#8a5a00" title="Pichhle mahine ka HOLD / not executed order: is mahine mein carry forward">↪ Carried ' + h(String(o.carry_month || '').slice(0, 7)) + (o.carry_from ? ' (' + h(o.carry_from) + ' se)' : '') + '</span>' : '') + planBadge(o); }
@@ -1973,11 +1974,24 @@ function vOrder(v, id) {
       (o.cl_status && !isStore(o) ? (function () {
         var ev = Number(o.cl_est_val || o.ordered_value) || 0, lim = Number(o.cl_limit) || 0;
         var nos = (o.cl_net_os !== '' && o.cl_net_os != null) ? inr(o.cl_net_os) : '—';
+        var detHtml = '';
+        try {
+          var det = o.cl_detail_json ? JSON.parse(o.cl_detail_json) : null;
+          if (det) {
+            var parts = [];
+            ['TRYLO', 'C9'].forEach(function (bk) {
+              var x = det[bk]; if (!x || !(x.order > 0)) return;
+              parts.push('<b>' + bk + '</b>: used ' + inr(x.used) + ' + this ' + inr(x.order) + ' = <b>' + inr(x.projected) + '</b> / limit ' + (x.limit > 0 ? inr(x.limit) : '—') + (x.status === 'above' ? ' <span class="short">(Above)</span>' : x.status === 'no_limit' ? ' <span class="short">(No limit)</span>' : ' (OK)'));
+            });
+            if (parts.length) detHtml = '<div class="small" style="margin-top:4px">' + (det.month ? 'Month ' + h(det.month) + ': ' : '') + parts.join(' &nbsp;|&nbsp; ') + '</div>';
+          }
+        } catch (e) {}
         var stTxt = o.cl_status === 'approved' ? '✅ Approved by <b>' + h(o.cl_by) + '</b> (' + tm(o.cl_at) + ')' + (o.cl_note ? ' • ' + h(o.cl_note) : '')
           : o.cl_status === 'rejected' ? '❌ Rejected by <b>' + h(o.cl_by) + '</b> (' + tm(o.cl_at) + '): ' + h(o.cl_note || '')
-          : o.cl_status === 'no_limit' ? '⚠ No credit limit set (dealer ki last-year sale nahi hai). Pandeyji / Admin approval ke bina order aage nahi badhega.'
-          : '⚠ Above credit limit. Pandeyji / Admin approval ke bina order aage nahi badhega.';
-        var acts = (isClApprover() && clBlocked(o) && o.stage === 'new')
+          : o.cl_status === 'no_limit' ? '⚠ Brand credit limit set nahi hai' + (o.cl_brands ? ' (' + h(o.cl_brands) + ')' : '') + '. Pandeyji / Admin approval ke bina aage nahi badhega.'
+          : '⚠ ' + (o.cl_stage === 'billing' ? 'Billing monthly credit limit se upar hai' : 'Order monthly credit limit se upar hai') + (o.cl_brands ? ' (' + h(o.cl_brands) + ')' : '') + '. Pandeyji / Admin approval ke bina ' + (o.cl_stage === 'billing' ? 'Ready for despatch nahi hoga.' : 'order aage nahi badhega.');
+        stTxt += detHtml;
+        var acts = (isClApprover() && clBlocked(o) && (o.stage === 'new' || (o.stage === 'billed' && o.cl_stage === 'billing')))
           ? '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><input id="cln" placeholder="Approval note (optional) / Reject reason" style="flex:1;min-width:180px;padding:7px"><button class="primary sm" id="clapp">✔ Approve (Pandeyji / Admin)</button><button class="danger sm" id="clrej">✕ Reject</button></div>'
           : '';
         return '<div style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1.5px solid ' + (o.cl_status === 'approved' ? '#1e7e34;background:#edf7f0' : '#c4384b;background:#fff4f5') + '"><b>Credit Limit Check</b> ' + clBadge(o) + '<div class="small" style="margin-top:4px">Est. Order Value: <b>' + inr(ev) + '</b> • 3-Month Credit Limit: <b>' + (lim > 0 ? inr(lim) : 'Not set (₹0)') + '</b> • Dealer Net O/S: <b>' + nos + '</b></div><div class="small" style="margin-top:4px">' + stTxt + '</div>' + acts + '</div>';
@@ -4085,15 +4099,15 @@ function ooLineSheet(id) {
 
 
 // ---------------- v52: Return pickups (approved IM Sales returns for the warehouse team)
-var RP_ORDER = ['to_pick', 'picked', 'received'];
-var RP_LBL = { to_pick: 'Pickup baaki', picked: 'Pick ho gaya', received: 'Warehouse me aa gaya' };
-var RP_CLS = { to_pick: 'st-hold', picked: 'st-picked', received: 'st-delivered' };
+var RP_ORDER = ['to_pick', 'picked', 'received', 'processed'];
+var RP_LBL = { to_pick: 'Pickup baaki', picked: 'Pick ho gaya', received: 'Warehouse me aa gaya', processed: 'Return updated (CN)' };
+var RP_CLS = { to_pick: 'st-hold', picked: 'st-picked', received: 'st-billed', processed: 'st-delivered' };
 var RP_DEPLOY_MSG = 'Return pickups server update (Code_v50) abhi deploy nahi hua. Apps Script mein Code_v50_return_pickups paste karke Manage deployments > pencil > New version karein.';
 function hasRP() { return !!(S.m && S.m.features && S.m.features.return_pickups); }
 function rpFail(e) { if (isUnknownAction(e)) toast(RP_DEPLOY_MSG, 'err'); else fail(e); }
 function rpPill(s) { s = s || 'to_pick'; return '<span class="pill ' + (RP_CLS[s] || '') + '">' + h(RP_LBL[s] || s) + '</span>'; }
 function rpQ(patch) { var q = hashQuery(); for (var k in patch) { if (patch[k] === '' || patch[k] == null) delete q[k]; else q[k] = patch[k]; } var s = Object.keys(q).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]); }).join('&'); go('/rp' + (s ? '?' + s : '')); }
-function rpHay(p) { return [p.ref, p.dealer_name, p.salesman, p.approved_by, p.area, p.zone, p.route, (p.lines || []).map(function (l) { return (l.item_name || '') + ' ' + (l.condition || ''); }).join(' ')].join(' ').toUpperCase(); }
+function rpHay(p) { return [p.ref, p.ret_id, p.credit_note_no, p.pickup_mode, p.company_approved_by, p.dealer_name, p.salesman, p.approved_by, p.area, p.zone, p.route, (p.lines || []).map(function (l) { return (l.item_name || '') + ' ' + (l.condition || ''); }).join(' ')].join(' ').toUpperCase(); }
 function rpLinesTxt(p) {
   return (p.lines || []).map(function (l) { return h(l.item_name || '-') + ' × ' + h(l.appr_qty) + (l.condition ? ' <span class="muted">(' + h(l.condition) + ')</span>' : ''); }).join('<br>');
 }
@@ -4110,10 +4124,10 @@ function rpFilter(rows, f) {
 }
 function rpCard(p) {
   return '<a class="card" href="#/rp/' + p.id + '" data-rpid="' + p.id + '" style="display:block;text-decoration:none;color:inherit;margin-bottom:8px">' +
-    '<div class="row"><b style="flex:1 1 auto">' + h(p.ref) + ' · ' + h(p.dealer_name) + '</b><span style="flex:0 0 auto">' + rpPill(p.status) + '</span></div>' +
+    '<div class="row"><b style="flex:1 1 auto">' + (p.ret_id ? '<span class="pill" style="background:#e8f0fe;color:#174ea6;margin-right:4px">' + h(p.ret_id) + '</span>' : '') + h(p.ref) + ' · ' + h(p.dealer_name) + '</b><span style="flex:0 0 auto">' + (p.pickup_mode === 'executive' ? '<span class="pill" style="background:#fff4e0;color:#8a5a00;margin-right:4px">Exec pickup</span>' : '') + rpPill(p.status) + '</span></div>' +
     '<div class="small muted">' + h(p.area || p.zone || '') + (p.salesman ? ' · ' + h(p.salesman) : '') + (p.approved_by ? ' · approved ' + h(dmy(String(p.approved_at || '').slice(0, 10))) + ' by ' + h(p.approved_by) : '') + '</div>' +
     '<div class="small" style="margin-top:4px">' + rpLinesTxt(p) + '</div>' +
-    '<div class="small" style="margin-top:4px"><b>' + h(p.appr_qty) + ' pcs</b> approved' + (p.picked_qty ? ' · pick ' + h(p.picked_qty) : '') + (p.received_qty ? ' · receive ' + h(p.received_qty) : '') +
+    '<div class="small" style="margin-top:4px"><b>' + h(p.appr_qty) + ' pcs</b> approved' + (p.picked_qty ? ' · pick ' + h(p.picked_qty) : '') + (p.received_qty ? ' · receive ' + h(p.received_qty) : '') + (Number(p.ret_value) > 0 ? ' · <b>CN ' + inr(p.ret_value) + ' (' + h(p.ret_qty) + ' pcs)</b>' : '') +
     ((p.photos || []).length ? ' · 📷 ' + p.photos.length : '') + (rpAgeTxt(p) ? ' · ' + rpAgeTxt(p) : '') + '</div>' +
     (p.last_attempt_note ? '<div class="small short">Last visit: ' + h(p.last_attempt_note) + (p.attempts ? ' (' + p.attempts + ')' : '') + '</div>' : '') + '</a>';
 }
@@ -4172,12 +4186,12 @@ function drawRP(v, d, q) {
   v.innerHTML = '<div class="row"><h2 style="flex:1 1 auto">↩️ Return pickups</h2><button class="sm" id="rp_pull" style="flex:0 0 auto">🔄 Nayi approvals lao</button></div>' +
     (d.pull && d.pull.note ? '<div class="card short" id="rp_note">' + h(d.pull.note) + '</div>' : '') +
     (d.pull && d.pull.added ? '<p class="small muted">' + d.pull.added + ' nayi request list me aayi.</p>' : '') +
-    '<div class="grid4" style="margin-bottom:10px" id="rp_kpi">' + kp('to_pick', LBL.to_pick, C.to_pick ? 'short' : '') + kp('picked', LBL.picked) + kp('received', LBL.received) + '</div>' +
+    '<div class="grid4" style="margin-bottom:10px" id="rp_kpi">' + kp('to_pick', LBL.to_pick, C.to_pick ? 'short' : '') + kp('picked', LBL.picked) + kp('received', LBL.received) + kp('processed', LBL.processed || 'Return updated') + '</div>' +
     '<div class="card" id="rp_filt"><div class="grid4">' +
     '<div><label>Status</label><select id="rp_st"><option value="">Sab status</option>' + RP_ORDER.map(function (k) { return '<option value="' + k + '"' + (k === fS ? ' selected' : '') + '>' + (LBL[k] || k) + '</option>'; }).join('') + '</select></div>' +
     '<div><label>Area</label><select id="rp_area"><option value="">Sab areas</option>' + areas.map(function (x) { return '<option' + (x === fA ? ' selected' : '') + '>' + h(x) + '</option>'; }).join('') + '</select></div>' +
     '<div><label>Salesman</label><select id="rp_sm"><option value="">Sab salesmen</option>' + sms.map(function (x) { return '<option' + (x === fSm ? ' selected' : '') + '>' + h(x) + '</option>'; }).join('') + '</select></div></div>' +
-    '<label>Search (RR no / dealer / item)</label><input id="rp_q" placeholder="RR-0001 / dealer / item" value="' + h(q.q || '') + '">' +
+    '<label>Search (RET / RR no / dealer / item)</label><input id="rp_q" placeholder="RET-2612-0001 / RR-0001 / dealer" value="' + h(q.q || '') + '">' +
     '<div class="row" style="margin-top:8px"><button class="sm" id="rp_x" style="flex:0 0 auto">⬇ CSV</button><span class="small muted" id="rp_cnt"></span></div></div>' +
     '<div id="rp_body"></div>';
   function paint() { var rows = rpFilter(all, { st: val('rp_st'), area: val('rp_area'), sm: val('rp_sm'), q: val('rp_q') }); $('rp_cnt').textContent = rows.length + ' requests'; lazyList($('rp_body'), rows, rpCard, { empty: '<div class="card center muted">Is filter mein koi return pickup nahi.</div>' }); }
@@ -4207,11 +4221,27 @@ function drawRPDetail(v, r) {
       (ids.length ? '<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">' + ids.map(function (fid) { return '<div data-rph="' + h(fid) + '" class="muted small">Photo load...</div>'; }).join('') + '</div>' : '') +
       (live ? '<label style="margin-top:8px">Pick qty (0 se ' + h(l.appr_qty) + ')<input type="number" min="0" max="' + h(l.appr_qty) + '" step="1" inputmode="numeric" data-rpl="' + l.line_no + '" value="' + h(l.appr_qty) + '"></label>' : '') + '</div>';
   }
-  v.innerHTML = '<div class="row"><a href="#/rp" class="btn sm" style="flex:0 0 auto">← Return pickups</a><h2 style="flex:1 1 auto" id="rp_title">' + h(p.ref) + ' · ' + h(p.dealer_name) + '</h2>' + rpPill(p.status) + '</div>' +
+  var procCard = '<div class="card" id="rp_proc"><h3>🧾 Return billing / Credit Note update</h3>' +
+    (p.processed_at ? '<div class="small" style="margin-bottom:6px;color:#1e7e34"><b>Updated:</b> ' + h(p.ret_qty) + ' pcs · <b>' + inr(p.ret_value) + '</b>' + (p.credit_note_no ? ' · CN/Ref: <b>' + h(p.credit_note_no) + '</b>' : '') + (p.ret_date ? ' · ' + h(dmy(p.ret_date)) : '') + (p.processed_by ? ' by ' + h(p.processed_by) : '') + '</div>' : '<p class="small muted">Return qty aur value brand-wise update karein (sales billing ki tarah — IM Sales mein dealer/exec billing aur target vs achievement mein net ho jayega).</p>') +
+    '<div class="grid4">' +
+    '<div><label>Trylo qty (pcs)<input type="number" min="0" step="1" id="rp_tq" value="' + h(p.ret_trylo_qty || '') + '"></label></div>' +
+    '<div><label>Trylo value (₹)<input type="number" min="0" step="1" id="rp_tv" value="' + h(p.ret_trylo_val || '') + '"></label></div>' +
+    '<div><label>C9 qty (pcs)<input type="number" min="0" step="1" id="rp_cq" value="' + h(p.ret_c9_qty || '') + '"></label></div>' +
+    '<div><label>C9 value (₹)<input type="number" min="0" step="1" id="rp_cv" value="' + h(p.ret_c9_val || '') + '"></label></div></div>' +
+    '<div class="grid4" style="margin-top:6px">' +
+    '<div><label>Other qty<input type="number" min="0" step="1" id="rp_oq" value="' + h(p.ret_other_qty || '') + '"></label></div>' +
+    '<div><label>Other value (₹)<input type="number" min="0" step="1" id="rp_ov" value="' + h(p.ret_other_val || '') + '"></label></div>' +
+    '<div><label>Credit Note / Ref No<input id="rp_cn" maxlength="60" placeholder="CN-2627-001" value="' + h(p.credit_note_no || '') + '"></label></div>' +
+    '<div><label>Return Date<input type="date" id="rp_rdt" value="' + h(p.ret_date || td) + '"></label></div></div>' +
+    '<label style="margin-top:6px">Note (optional)<input id="rp_pnote" maxlength="300" value="' + h(p.ret_note || '') + '" placeholder="Credit note / return remarks"></label>' +
+    '<button class="primary big" id="rp_psave" style="margin-top:10px">' + (p.processed_at ? 'Return update save karein' : 'Return qty & value save karein') + '</button></div>';
+  v.innerHTML = '<div class="row"><a href="#/rp" class="btn sm" style="flex:0 0 auto">← Return pickups</a><h2 style="flex:1 1 auto" id="rp_title">' + (p.ret_id ? h(p.ret_id) + ' · ' : '') + h(p.ref) + ' · ' + h(p.dealer_name) + '</h2>' + rpPill(p.status) + '</div>' +
     '<div class="card"><div class="small muted">' + h(p.area || p.zone || '') + (p.route ? ' · ' + h(p.route) : '') + (p.salesman ? ' · ' + h(p.salesman) : '') +
     (p.mobile ? ' · <a href="tel:' + h(p.mobile) + '">' + h(p.mobile) + '</a>' : '') + '</div>' +
     '<div class="small">Raised ' + h(dmy(p.raised_date)) + (p.approved_by ? ' · approved ' + h(dmy(String(p.approved_at || '').slice(0, 10))) + ' by <b>' + h(p.approved_by) + '</b>' : '') +
     ' · <b>' + h(p.appr_qty) + ' pcs</b>' + (p.st_status === 'partial' ? ' (partly approved)' : '') + '</div>' +
+    '<div class="small"><b>Path:</b> ' + (p.pickup_mode === 'executive' ? 'Executive pickup' + (p.company_approved_by ? ' · Company approved by <b>' + h(p.company_approved_by) + '</b>' : '') + (p.exec_status ? ' · Office step: <b>' + h(p.exec_status) + '</b>' : '') : 'Warehouse pickup') + '</div>' +
+    (p.approval_photo_id ? '<div style="margin-top:8px"><div class="small muted">Approval note photo</div><div data-rph="' + h(p.approval_photo_id) + '" class="muted small">Approval photo load...</div></div>' : '') +
     (p.decision_note ? '<div class="small">Decision: ' + h(p.decision_note) + '</div>' : '') +
     (p.remarks ? '<div class="small">Remarks: ' + h(p.remarks) + '</div>' : '') +
     (p.picked_at ? '<div class="small">Pick: ' + h(p.picked_qty) + ' pcs, ' + h(dmy(p.picked_date)) + ' by ' + h(p.picked_by) + (p.pick_note ? ' · ' + h(p.pick_note) : '') + '</div>' : '') +
@@ -4228,6 +4258,7 @@ function drawRPDetail(v, r) {
     (rec ? '<div class="card" id="rp_rcv"><h3>Warehouse me receive</h3><label>Received qty (pcs)<input type="number" min="0" max="' + h(p.picked_qty) + '" step="1" inputmode="numeric" id="rp_rq" value="' + h(p.picked_qty) + '"></label>' +
       '<label>Note (alag qty par zaroori)<input id="rp_rn" maxlength="300" placeholder="jaise: 1 pc short, packing me nahi tha"></label>' +
       '<button class="good big" id="rp_ok" style="margin-top:10px">Warehouse me aa gaya</button></div>' : '') +
+    procCard +
     '<div class="card"><h3>Status history</h3>' + ((log.length) ? '<ul class="tl">' + log.map(function (x) { return '<li><b>' + h(x.action) + '</b> · ' + h(x.by_name || '') + '<div class="small muted">' + tm(x.at) + (x.note ? ' · ' + h(x.note) : '') + '</div></li>'; }).join('') : '<p class="muted small">Koi history nahi.</p>') + '</ul></div>';
   rpFillPhotos(v, p.id);
   var photo = null;
@@ -4252,6 +4283,12 @@ function drawRPDetail(v, r) {
     if (Number(q) !== Number(p.picked_qty) && !note) return toast('Picked ' + p.picked_qty + ', receive ' + q + '. Farak kyun? note likhein.', 'err');
     var b = this; b.disabled = true;
     call('rpReceive', { id: p.id, qty: q, note: note }).then(function (x) { toast(p.ref + ': Warehouse me aa gaya (' + x.pickup.received_qty + ' pcs)'); route(); }).catch(function (e) { b.disabled = false; rpFail(e); });
+  };
+  if ($('rp_psave')) $('rp_psave').onclick = function () {
+    var body = { id: p.id, ret_trylo_qty: val('rp_tq'), ret_trylo_val: val('rp_tv'), ret_c9_qty: val('rp_cq'), ret_c9_val: val('rp_cv'), ret_other_qty: val('rp_oq'), ret_other_val: val('rp_ov'), credit_note_no: val('rp_cn'), ret_date: val('rp_rdt'), ret_note: val('rp_pnote') };
+    if (!(Number(body.ret_trylo_qty) > 0 || Number(body.ret_trylo_val) > 0 || Number(body.ret_c9_qty) > 0 || Number(body.ret_c9_val) > 0 || Number(body.ret_other_qty) > 0 || Number(body.ret_other_val) > 0)) return toast('Kam se kam ek brand ki return qty ya value daalein.', 'err');
+    var b = this; b.disabled = true;
+    call('rpProcess', body).then(function (x) { toast((p.ret_id || p.ref) + ': Return updated (' + x.pickup.ret_qty + ' pcs, ' + inr(x.pickup.ret_value) + ')'); route(); }).catch(function (e) { b.disabled = false; rpFail(e); });
   };
 }
 // non-admin logout: long-press title
