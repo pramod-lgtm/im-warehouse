@@ -2086,6 +2086,192 @@ function waitCard(o) {
     br.map(function (b) { return '<label class="chk"><input type="checkbox" class="wb" value="' + h(b) + '"' + (cur.indexOf(b) >= 0 ? ' checked' : '') + '> Waiting for purchase - ' + h(b) + '</label>'; }).join('') +
     (cur.length ? '<div class="small muted">Lagaya: ' + tm(o.wait_at) + ' • ' + h(o.wait_by) + '</div>' : '') + '<button class="warn" id="wsv" style="margin-top:8px">Save</button> <a class="btn sm" href="#/pr">📦 Purchase aaya</a></div>';
 }
+
+// ---------------- v70: Kal delivery scheduling + delivery results
+function sdVeh(v) { return String(v || '').replace(/[^a-z0-9]/gi, '').toUpperCase().replace(/^DL0(\d)/, 'DL$1'); }
+function sdMap(la, lo) {
+  if (la === '' || la == null || lo === '' || lo == null) return '-';
+  return '<a target="_blank" rel="noopener" href="https://www.google.com/maps?q=' + encodeURIComponent(Number(la) + ',' + Number(lo)) + '">' + h(Number(la).toFixed(5)) + ', ' + h(Number(lo).toFixed(5)) + '</a>';
+}
+var SD_LABEL = { delivered: 'Delivered', not_delivered: 'Not delivered', returned: 'Returned to warehouse' };
+
+function sdMount(v, day, reload) {
+  var box = $('sdbox'); if (!box) return;
+  var selected = {}, data = null, form = { date: day >= today() ? day : '', van: '', person: '' }, autoPulled = false;
+  function load(refresh) {
+    box.innerHTML = '<p class="muted small">Delivery schedule load ho raha hai…</p>';
+    return call('sdBoard', { date: day, refresh: refresh ? 1 : 0 }, true).then(function (r) {
+      if (!$('sdbox') || $('sdbox') !== box) return;
+      data = r; selected = {};
+      if (!form.date) form.date = r.tomorrow;
+      render();
+      if (!autoPulled) { autoPulled = true; pull(true); }
+    }).catch(function (e) { box.innerHTML = '<h3>Schedule delivery</h3><p class="small">' + h(e.message) + '</p>'; });
+  }
+  function ids() { return Object.keys(selected).filter(function (k) { return selected[k]; }).map(Number); }
+  function editable(o) { return ['cancelled', 'merged', 'dispatched', 'delivered'].indexOf(o.stage) < 0; }
+  function remember() {
+    if ($('sdDate')) { form.date = val('sdDate'); form.van = val('sdVan'); form.person = val('sdPerson'); }
+  }
+  function pull(auto) {
+    var b = $('sdPull'); if (b && b.disabled) return; if (b) b.disabled = true;
+    return call('sdPull', {}, !!auto).then(function (r) {
+      cacheClear();
+      var changed = r.delivered + r.returned;
+      var msg = 'IM Delivery: ' + r.delivered + ' delivered, ' + r.returned + ' wapas Ready for despatch' +
+        (r.blocked || r.conflicts ? ', ' + (r.blocked + r.conflicts) + ' update review karein' : '');
+      if (!auto) toast(msg + (r.note ? ' • ' + r.note : ''), r.blocked || r.conflicts ? 'err' : 'ok');
+      if ($('sdbox') !== box) return;
+      if (auto && (ids().length || !changed && !r.blocked && !r.conflicts)) {
+        if ($('sdPull')) $('sdPull').disabled = false;
+        if ($('sdLast')) $('sdLast').textContent = 'Last update: ' + tm(r.at) + ' IST';
+        if (changed) toast(msg);
+        return;
+      }
+      if (auto && changed) toast(msg);
+      remember(); reload(day);
+    }).catch(function (e) {
+      if ($('sdPull')) $('sdPull').disabled = false;
+      if (!auto) fail(e);
+      else if ($('sdPullErr')) $('sdPullErr').textContent = 'IM Delivery se auto update nahi hua: ' + e.message;
+    });
+  }
+  function row(o) {
+    var status = o.stage === 'delivered' ?
+      '<div class="small"><b>Delivered</b> ' + h(tm(o.delivered_at)) + (o.dlv_person ? ' • ' + h(o.dlv_person) + ' • ' + h(o.dlv_vehicle) : '') + (o.dlv_lat !== '' && o.dlv_lat != null ? ' • ' + sdMap(o.dlv_lat, o.dlv_lng) : '') + '</div>' :
+      o.scheduled ? '<div class="small"><b>Scheduled → IM Delivery</b> • ' + h(o.person_name) + ' (' + h(o.person_login) + ') • ' + h(o.van) + '</div>' :
+      '<div class="small muted">' + (o.return_reason ? '<b>Returned:</b> ' + h(o.return_reason) : 'Delivery person set nahi • IM Delivery mein nahi jayega') + '</div>';
+    return '<div class="sdRow" style="border-top:1px solid #eee;padding:7px 0;display:flex;gap:9px;align-items:flex-start" data-text="' + h([o.order_no, o.dealer_name, o.area, o.van, o.person_name].join(' ').toLowerCase()) + '">' +
+      (editable(o) ? '<input type="checkbox" class="sdPick" value="' + h(o.id) + '" style="width:auto;margin-top:4px"' + (selected[o.id] ? ' checked' : '') + ' aria-label="Select order">' : '') +
+      '<div style="flex:1"><a href="#/o/' + h(o.id) + '"><b>' + h(o.dealer_name) + '</b></a> <span class="small muted">' + h(o.order_no) + (o.area ? ' • ' + h(o.area) : '') + '</span>' +
+      '<div class="small muted">' + h(o.stage_label) + (o.date && o.date !== day ? ' • plan ' + h(dmy(o.date)) : '') + (o.van && !o.scheduled ? ' • ' + h(o.van) : '') + (o.delivery_mode && o.delivery_mode !== 'Vehicle' ? ' • ' + h(o.delivery_mode) : '') + '</div>' +
+      status + (o.scheduled && o.blocked && o.stage !== 'delivered' ? '<div class="small short">' + h(o.blocked) + '</div>' : '') + '</div></div>';
+  }
+  function render() {
+    var r = data, groups = {};
+    r.orders.forEach(function (o) { var k = o.van || ''; (groups[k] = groups[k] || []).push(o); });
+    var scheduled = r.orders.filter(function (o) { return o.scheduled; }).length;
+    var html = '<style>#sdbox .row>h3{flex:1 1 100%}#sdbox .row>button.sm{flex:0 1 auto}#sdbox input[type=date],#sdbox select{max-width:100%;box-sizing:border-box}</style>' + '<div class="row"><h3 style="flex:1">Schedule delivery • ' + h(dmy(day)) + '</h3><button class="sm" id="sdPull">↻ IM Delivery se update lein</button></div>' +
+      '<p class="small muted">Sirf yahan schedule kiye hue orders, jin par delivery person hai, IM Delivery mein jayenge. ' + scheduled + ' / ' + r.orders.length + ' scheduled. <span id="sdLast">' + (r.last_pull ? 'Last update: ' + h(tm(r.last_pull)) + ' IST' : '') + '</span></p>' +
+      '<p class="small short" id="sdPullErr"></p>' +
+      '<div class="grid2"><div><label>Delivery date</label><input type="date" id="sdDate" min="' + h(r.today) + '" value="' + h(form.date) + '"></div>' +
+      '<div><label>Delivery person / driver</label><select id="sdPerson"><option value="">Chunein…</option>' + r.people.map(function (p) {
+        return '<option value="' + h(p.id) + '"' + (String(form.person) === String(p.id) ? ' selected' : '') + '>' + h(p.name) + ' (' + h(p.username) + ')' + (p.vehicle ? ' • ' + h(p.vehicle) : '') + '</option>';
+      }).join('') + '</select></div>' +
+      '<div><label>Vehicle</label><select id="sdVan"><option value="">Chunein…</option>' + r.vans.map(function (x) { return '<option value="' + h(x) + '"' + (form.van === x ? ' selected' : '') + '>' + h(x) + '</option>'; }).join('') + '</select></div></div>' +
+      (r.people_note ? '<p class="small short">Driver list: ' + h(r.people_note) + (r.people.length ? ' (saved list dikh rahi hai)' : '') + ' <button class="sm" id="sdPeople">Retry</button></p>' : '') +
+      '<div class="row" style="margin:8px 0"><button class="primary" id="sdSave">Schedule selected (0)</button><button class="warn" id="sdClear">Clear selected plan</button></div>';
+    if (r.problems.length) html += '<details open style="margin:8px 0"><summary><b>Delivery updates needing review (' + r.problems.length + ')</b></summary>' + r.problems.map(function (p) {
+      return '<div class="small" style="padding:5px 0"><a href="#/o/' + h(p.order_id) + '">' + h(p.order_no || p.order_id) + '</a> • ' + h(SD_LABEL[p.status] || p.status) + ' • ' + h(p.person_name) + ' • ' + h(p.result_note) +
+        ' <button class="sm" data-sd-dismiss="' + h(p.id) + '">Mark reviewed</button></div>';
+    }).join('') + '</details>';
+    if (r.returned.length) html += '<details open style="margin:8px 0"><summary><b>Wapas aaye orders • Ready for despatch (' + r.returned.length + ')</b></summary>' + r.returned.map(row).join('') + '</details>';
+        html += Object.keys(groups).sort().map(function (k, i) {
+      var g = groups[k];
+      return '<div style="margin-top:8px"><div class="row"><b style="flex:1">🚐 ' + h(k || 'Vehicle not set') + ' (' + g.length + ')</b><button class="sm" data-sd-group="' + h(k) + '">Select all</button></div>' + g.map(row).join('') + '</div>';
+    }).join('');
+    if (!r.orders.length) html += '<p class="muted small">Is din koi order plan nahi hai.</p>';
+    html += '<details style="margin-top:8px"><summary><b>Other Ready for despatch orders (' + r.candidates_total + ')</b></summary>' +
+      '<input id="sdSearch" placeholder="Dealer / order / area search" style="margin:6px 0"><div id="sdCandidates"></div></details>';
+    box.innerHTML = html;
+
+    function count() {
+      var n = ids().length;
+      $('sdSave').textContent = 'Schedule selected (' + n + ')';
+      $('sdSave').disabled = !n; $('sdClear').disabled = !n;
+    }
+    function bindRows(root) {
+      Array.prototype.forEach.call(root.querySelectorAll('.sdPick'), function (c) {
+        c.onchange = function () { selected[c.value] = c.checked; count(); };
+      });
+    }
+    function candidates() {
+      var q = val('sdSearch').toLowerCase();
+      var list = r.candidates.filter(function (o) { return !q || [o.order_no, o.dealer_name, o.area, o.van].join(' ').toLowerCase().indexOf(q) >= 0; });
+      $('sdCandidates').innerHTML = list.slice(0, 100).map(row).join('') + (list.length > 100 ? '<p class="small muted">Pehle 100 dikh rahe hain. Search karein.</p>' : '');
+      bindRows($('sdCandidates'));
+    }
+    bindRows(box); candidates(); count();
+    $('sdSearch').oninput = candidates;
+    $('sdPerson').onchange = function () {
+      var p = r.people.filter(function (x) { return String(x.id) === String(val('sdPerson')); })[0];
+      if (p && p.vehicle) {
+        var match = r.vans.filter(function (x) { return sdVeh(x) === sdVeh(p.vehicle); })[0];
+        if (match) $('sdVan').value = match;
+      }
+      remember();
+    };
+    $('sdPull').onclick = function () { pull(false); };
+    if ($('sdPeople')) $('sdPeople').onclick = function () { remember(); load(true); };
+    Array.prototype.forEach.call(box.querySelectorAll('[data-sd-group]'), function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute('data-sd-group'), list = groups[k].filter(editable), allOn = list.every(function (o) { return selected[o.id]; });
+        list.forEach(function (o) { selected[o.id] = !allOn; });
+        Array.prototype.forEach.call(box.querySelectorAll('.sdPick'), function (c) { c.checked = !!selected[c.value]; });
+        if (!allOn && k && r.vans.indexOf(k) >= 0) {
+          $('sdVan').value = k;
+          if (!val('sdPerson')) {
+            var drivers = r.people.filter(function (p) { return p.vehicle && sdVeh(p.vehicle) === sdVeh(k); });
+            if (drivers.length === 1) $('sdPerson').value = drivers[0].id;
+          }
+        }
+        remember(); count();
+      };
+    });
+    $('sdSave').onclick = function () {
+      remember(); var list = ids();
+      if (!list.length) return fail(new Error('Orders chunein.'));
+      if (!form.date || !form.van || !form.person) return fail(new Error('Date, vehicle aur delivery person chunein.'));
+      var p = r.people.filter(function (x) { return String(x.id) === String(form.person); })[0];
+      if (!confirm(list.length + ' orders schedule karein?\n' + dmy(form.date) + ' • ' + form.van + ' • ' + (p ? p.name : ''))) return;
+      var b = this; b.disabled = true;
+      call('sdSchedule', { ids: list, date: form.date, van: form.van, person_id: form.person }).then(function (res) {
+        cacheClear(); toast((res.scheduled + res.unchanged) + ' orders scheduled • ' + res.person_name); reload(form.date);
+      }).catch(function (e) { b.disabled = false; fail(e); });
+    };
+    $('sdClear').onclick = function () {
+      var list = ids(); if (!list.length) return;
+      if (!confirm(list.length + ' orders ka delivery plan clear karein?')) return;
+      var b = this; b.disabled = true;
+      call('sdUnschedule', { ids: list }).then(function () { cacheClear(); toast('Plan cleared'); reload(day); }).catch(function (e) { b.disabled = false; fail(e); });
+    };
+    Array.prototype.forEach.call(box.querySelectorAll('[data-sd-dismiss]'), function (b) {
+      b.onclick = function () {
+        if (!confirm('Yeh delivery update manually review ho gaya? Order ka status nahi badlega.')) return;
+        call('sdDismiss', { id: Number(b.getAttribute('data-sd-dismiss')) }).then(function () { remember(); load(false); }).catch(fail);
+      };
+    });
+  }
+  load(false);
+}
+
+function sdOrderCard(o) {
+  if (!o) return '';
+  var out = '';
+  if (o.plan_schedule_id) out += '<div class="small">Delivery person: <b>' + h(o.plan_person_name) + '</b> (' + h(o.plan_person_login) + ') • scheduled for IM Delivery</div>';
+  if (o.dlv_person) out += '<div class="small"><b>IM Delivery:</b> ' + h(tm(o.delivered_at)) + ' IST • ' + h(o.dlv_person) + ' • ' + h(o.dlv_vehicle) + ' • GPS ' + sdMap(o.dlv_lat, o.dlv_lng) +
+    (o.dlv_gps_acc !== '' && o.dlv_gps_acc != null ? ' (±' + h(o.dlv_gps_acc) + ' m)' : '') + (o.dlv_receiver ? ' • Receiver: ' + h(o.dlv_receiver) : '') + '</div>';
+  if (Number(o.dlv_return_count)) out += '<div class="small short">Returned attempts: ' + h(o.dlv_return_count) + ' • ' + h(tm(o.dlv_return_at)) + ' • ' + h(o.dlv_return_reason) + '</div>';
+  if (can('delivery') && feat('scheduled_delivery')) out += (out || o.stage === 'packed' || o.stage === 'dispatched' || o.stage === 'delivered' ?
+    '<details data-sd-order="' + h(o.id) + '"><summary class="small">Order to delivery history</summary><div class="sdHist small muted">Loading…</div></details>' : '');
+  return out;
+}
+document.addEventListener('toggle', function (e) {
+  var el = e.target;
+  if (!el || !el.matches || !el.matches('details[data-sd-order]') || !el.open) return;
+  var id = Number(el.getAttribute('data-sd-order')), box = el.querySelector('.sdHist');
+  call('sdOrder', { id: id }, true).then(function (r) {
+    if (!r.records.length) { box.innerHTML = 'IM Delivery se abhi koi update nahi aaya.'; return; }
+    box.innerHTML = r.records.map(function (x) {
+      return '<div style="border-top:1px solid #eee;padding:6px 0"><b>' + h(SD_LABEL[x.status] || x.status) + '</b> • ' + h(tm(x.event_at)) + ' IST' +
+        '<div>Order ' + h(x.order_no) + (x.invoice_no ? ' • Invoice ' + h(x.invoice_no) : '') + ' • ' + h(x.dealer_name) + '</div>' +
+        '<div>Scheduled ' + h(dmy(x.scheduled_date)) + ' • ' + h(x.vehicle) + ' • ' + h(x.person_name) + ' (' + h(x.person_login) + ')</div>' +
+        '<div>GPS ' + sdMap(x.gps_lat, x.gps_lng) + (x.receiver ? ' • Receiver ' + h(x.receiver) : '') + (x.reason ? ' • ' + h(x.reason) : '') + '</div>' +
+        (x.result !== 'applied' ? '<div class="short">' + h(x.result) + ': ' + h(x.result_note) + '</div>' : '') + '</div>';
+    }).join('');
+  }).catch(function (err) { box.textContent = err.message; });
+}, true);
+
 function planCard(o) {
   if (!o || (o.stage === 'cancelled' && !o.plan_delivery_date)) return '';
   var vans = (S.m.van_plan && S.m.van_plan.vans) || ['DL1LAP-0938', 'DL1LZ-6422'];
@@ -2093,6 +2279,7 @@ function planCard(o) {
   return '<div class="card"><h3>Van / delivery plan</h3>' +
     '<div class="small">Plan date: <b>' + h(dmy(o.plan_delivery_date) || '-') + '</b> • Van: <b>' + h(o.plan_van || '-') + '</b> • Mode: ' + h(o.plan_mode || '-') +
     (o.plan_option ? ' • Option ' + h(o.plan_option) : '') + (Number(o.plan_realtime) ? ' • <span class="pill">Real-time</span>' : '') + (formatBoxes(o) ? ' • ' + h(formatBoxes(o)) : '') + planBadge(o) + '</div>' +
+    sdOrderCard(o) +
     '<div class="small muted">Area match: ' + h(o.plan_area || o.area || '-') + (o.plan_at ? ' • set ' + tm(o.plan_at) + ' ' + h(o.plan_by) : '') + '</div>' +
     (canEdit ? '<details style="margin-top:8px"><summary><b>Override / clear</b></summary><div class="grid2"><div><label>Delivery date</label><input type="date" id="pdd" value="' + h(o.plan_delivery_date || '') + '"></div><div><label>Van</label><select id="pdv"><option value="">-</option>' + vans.map(function (x) { return '<option' + (o.plan_van === x ? ' selected' : '') + '>' + h(x) + '</option>'; }).join('') + '</select></div><div><label>Mode</label><select id="pdm"><option value="van"' + (o.plan_mode === 'van' ? ' selected' : '') + '>van</option><option value="hand"' + (o.plan_mode === 'hand' ? ' selected' : '') + '>hand</option><option value="courier"' + (o.plan_mode === 'courier' ? ' selected' : '') + '>courier</option></select></div></div><div class="row" style="margin-top:8px"><button class="primary" id="pov">Save override</button><button class="warn" id="pcl">Clear override (auto recompute)</button></div></details>' : '') + '</div>';
 }
@@ -3583,6 +3770,7 @@ function vKalDelivery(v) {
       var logs = {}; (r.van_logs || []).forEach(function (x) { logs[x.van] = x; });
       v.innerHTML = '<div class="row"><h2>Kal / plan delivery</h2><input type="date" id="kd" value="' + h(day) + '"><button class="sm" id="kr">Refresh van log</button></div>' +
         '<p class="small muted">Option ' + h(r.option || (S.m.van_plan && S.m.van_plan.option) || 'A') + ' • ' + (r.orders || []).length + ' open orders for ' + h(dmy(day)) + '</p>' +
+        (feat('scheduled_delivery') ? '<div class="card" id="sdbox"></div>' : '<div class="card small muted">Scheduling ke liye IM Warehouse backend Code_v70 deploy karein.</div>') +
         '<div class="card"><h3>Per van summary</h3>' + table(r.summary || [], [['van', 'Van'], ['stops', 'Stops'], ['orders', 'Orders'], ['pcs', 'Pcs', pcs], ['value', 'Value', inr], ['areas', 'Areas']]) + '</div>' +
         (r.summary || []).map(function (s) {
           var lg = logs[s.van] || {};
@@ -3592,6 +3780,7 @@ function vKalDelivery(v) {
             '<button class="primary" data-van="' + h(s.van) + '" style="margin-top:8px">Save km</button></div>';
         }).join('') +
         '<div class="card"><h3>Orders</h3>' + (r.orders || []).map(function (o) { return card(o); }).join('') + (!(r.orders || []).length ? '<p class="muted">Is din koi open plan order nahi.</p>' : '') + '</div>';
+      if (feat('scheduled_delivery')) sdMount(v, day, load);
       $('kd').onchange = function () { load(val('kd')); };
       $('kr').onclick = function () { call('refreshVanLog', { date: day }).then(function () { toast('Van log refreshed'); load(day); }).catch(fail); };
       Array.prototype.forEach.call(document.querySelectorAll('[data-van]'), function (b) {
