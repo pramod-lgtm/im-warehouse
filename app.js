@@ -118,7 +118,7 @@ function refreshMastersQuiet() { if (!S.mStale) return; S.mStale = false; call('
 function role() { return S.user && S.user.role; }
 function isMgr() { return role() === 'admin' || role() === 'warehouse_manager'; }
 function isAdmin() { return role() === 'admin'; }
-function can(p, r) { var P = { merge: ['admin', 'warehouse_manager'], view: ['admin', 'warehouse_manager'], bills: ['admin', 'warehouse_manager', 'biller'], hold: ['admin', 'warehouse_manager', 'biller', 'coordinator'], holdmgr: ['admin', 'warehouse_manager', 'coordinator'], delivery: ['admin', 'warehouse_manager', 'dispatch'], sync: ['admin', 'warehouse_manager', 'biller'], manage: ['admin'], recvtime: ['admin', 'warehouse_manager'], routes: ['admin', 'warehouse_manager', 'coordinator'], pendingexec: ['admin', 'warehouse_manager'], bulkfwd: ['admin', 'warehouse_manager'], bulkdeliv: ['admin', 'warehouse_manager', 'dispatch'], po: ['admin', 'warehouse_manager', 'coordinator'], pomgr: ['admin', 'warehouse_manager'], oo: ['admin', 'warehouse_manager', 'coordinator', 'dispatch'], rp: ['admin', 'warehouse_manager', 'coordinator', 'dispatch'] }; return (P[p] || []).indexOf(r || role()) >= 0; }
+function can(p, r) { if (p === 'oxapprove') return feat('outside_despatch') && oxIsApprover(); var P = { merge: ['admin', 'warehouse_manager'], view: ['admin', 'warehouse_manager'], bills: ['admin', 'warehouse_manager', 'biller'], hold: ['admin', 'warehouse_manager', 'biller', 'coordinator'], holdmgr: ['admin', 'warehouse_manager', 'coordinator'], delivery: ['admin', 'warehouse_manager', 'dispatch'], sync: ['admin', 'warehouse_manager', 'biller'], manage: ['admin'], recvtime: ['admin', 'warehouse_manager'], routes: ['admin', 'warehouse_manager', 'coordinator'], pendingexec: ['admin', 'warehouse_manager'], bulkfwd: ['admin', 'warehouse_manager'], bulkdeliv: ['admin', 'warehouse_manager', 'dispatch'], po: ['admin', 'warehouse_manager', 'coordinator'], pomgr: ['admin', 'warehouse_manager'], oo: ['admin', 'warehouse_manager', 'coordinator', 'dispatch'], rp: ['admin', 'warehouse_manager', 'coordinator', 'dispatch'] }; return (P[p] || []).indexOf(r || role()) >= 0; }
 function stageLbl(s) { return (S.m && S.m.stage_label[s]) || s; }
 function ono(o) { return o.order_no || (/^W-/.test(o.src_id) ? o.src_id : '#' + o.id); }
 function trk(o) { return o.track_no ? '<span class="trk">' + h(o.track_no) + '</span> ' : ''; }
@@ -389,7 +389,7 @@ function lazyList(el, items, toHtml, opt) {
 }
 // ---------------- router
 function go(p) { if (location.hash !== '#' + p) location.hash = '#' + p; else route(); }
-var NAV = [['/q', '📋', 'Meri queue', null], ['/sq', '🛍️', 'Store orders', null], ['/all', '🏬', 'Sab orders', 'view'], ['/wl', '👥', 'User workload', 'view'], ['/merge', '🔗', 'Merge', 'merge'], ['/dup', '⚠️', 'Duplicates', 'view'], ['/cl', '📍', 'Cluster', 'view'], ['/dl', '🏪', 'Dealers', 'view'], ['/bills', '🧾', 'Billing', 'bills'], ['/disp', '🚚', 'Delivery', 'delivery'], ['/kal', '🚐', 'Kal delivery', 'delivery'], ['/van', '🗺️', 'Van plan', 'routes'], ['/dash', '📊', 'Dashboard', 'view'], ['/perf', '📈', 'Performance', 'view'], ['/ful', '📦', 'Fulfilment', 'view'], ['/mis', '📅', 'Monthwise MIS', 'view'], ['/hl', '⛔', 'Hold list', 'holdmgr'], ['/po', '🏭', 'Supplier PO', 'po'], ['/oo', '🛒', 'Online orders', 'oo'], ['/rp', '↩️', 'Return pickups', 'rp'], ['/arch', '🗄️', 'Archive', 'pendingexec'], ['/dellog', '🗑️', 'Delete log', 'manage'], ['/admin', '⚙️', 'Admin', 'manage']];
+var NAV = [['/q', '📋', 'Meri queue', null], ['/sq', '🛍️', 'Store orders', null], ['/all', '🏬', 'Sab orders', 'view'], ['/wl', '👥', 'User workload', 'view'], ['/merge', '🔗', 'Merge', 'merge'], ['/dup', '⚠️', 'Duplicates', 'view'], ['/cl', '📍', 'Cluster', 'view'], ['/dl', '🏪', 'Dealers', 'view'], ['/bills', '🧾', 'Billing', 'bills'], ['/disp', '🚚', 'Delivery', 'delivery'], ['/kal', '🚐', 'Kal delivery', 'delivery'], ['/oxa', '✅', 'Delivery approvals', 'oxapprove'], ['/van', '🗺️', 'Van plan', 'routes'], ['/dash', '📊', 'Dashboard', 'view'], ['/perf', '📈', 'Performance', 'view'], ['/ful', '📦', 'Fulfilment', 'view'], ['/mis', '📅', 'Monthwise MIS', 'view'], ['/hl', '⛔', 'Hold list', 'holdmgr'], ['/po', '🏭', 'Supplier PO', 'po'], ['/oo', '🛒', 'Online orders', 'oo'], ['/rp', '↩️', 'Return pickups', 'rp'], ['/arch', '🗄️', 'Archive', 'pendingexec'], ['/dellog', '🗑️', 'Delete log', 'manage'], ['/admin', '⚙️', 'Admin', 'manage']];
 /** v41 phone nav: 4 main tabs per role + "More" sheet for the rest (admin had 14 tabs in one scrolling bar). */
 var NAV_PRIMARY = {
   admin: ['/q', '/all', '/disp', '/dash'],
@@ -436,6 +436,7 @@ function route() {
   if (p === '/login') return vLogin(v); if (p === '/setup') return vSetup(v);
   masters().then(function () {
     if (S.mStale && p !== '/q' && p !== '/all') refreshMastersQuiet();
+    if (oxIsApprover()) nav(p === '/login' || p === '/setup' ? p : raw.split('?')[0]);
     if (p.indexOf('/o/') === 0) return vOrder(v, Number(p.slice(3)));
     if (p === '/new') return vNew(v, null);
     if (p === '/sq/new') return vStoreNew(v, null);
@@ -445,7 +446,7 @@ function route() {
     if (p === '/oo' || p.indexOf('/oo/') === 0) return vOO(v, p);
     if (p === '/rp' || p.indexOf('/rp/') === 0) return vRP(v, p);
     if (p.indexOf('/edit/') === 0) return call('order', { id: Number(p.slice(6)) }).then(function (r) { if (isStore(r.order)) return go('/sq/edit/' + r.order.id); vNew(v, r.order); }).catch(fail);
-    var f = { '/q': vQueue, '/all': vAll, '/cl': vClusters, '/bills': vBills, '/disp': vDisp, '/kal': vKalDelivery, '/van': vVanPlan, '/dash': vDash, '/perf': vPerf, '/ful': vFul, '/mis': vMis, '/wl': vWorkload, '/dl': vDealers, '/admin': vAdmin, '/pr': vPurchase, '/hl': vHoldList, '/dup': vDups, '/merge': vMerge, '/dellog': vDelLog, '/arch': vArchive }[p] || vQueue; f(v);
+    var f = { '/q': vQueue, '/all': vAll, '/cl': vClusters, '/bills': vBills, '/disp': vDisp, '/kal': vKalDelivery, '/oxa': vOutsideApprovals, '/van': vVanPlan, '/dash': vDash, '/perf': vPerf, '/ful': vFul, '/mis': vMis, '/wl': vWorkload, '/dl': vDealers, '/admin': vAdmin, '/pr': vPurchase, '/hl': vHoldList, '/dup': vDups, '/merge': vMerge, '/dellog': vDelLog, '/arch': vArchive }[p] || vQueue; f(v);
   }).catch(fail);
 }
 window.addEventListener('hashchange', route);
@@ -2137,7 +2138,11 @@ function sdMount(v, day, reload) {
     });
   }
   function row(o) {
-    var status = o.stage === 'delivered' ?
+    var status = o.outside ?
+      '<div class="small"><b>' + (o.stage === 'delivered' ? 'Delivered ' + h(tm(o.delivered_at)) : 'Outside / other despatch') + '</b> • ' + h(o.outside.ox_mode) +
+        (o.outside.ox_vehicle ? ' • ' + h(o.outside.ox_vehicle) : '') + ' • ' + h(o.outside.ox_person) +
+        (o.stage !== 'delivered' ? ' • ' + h(OX_STATE[o.outside.ox_state] || '') : '') + '</div>' :
+      o.stage === 'delivered' ?
       '<div class="small"><b>Delivered</b> ' + h(tm(o.delivered_at)) + (o.dlv_person ? ' • ' + h(o.dlv_person) + ' • ' + h(o.dlv_vehicle) : '') + (o.dlv_lat !== '' && o.dlv_lat != null ? ' • ' + sdMap(o.dlv_lat, o.dlv_lng) : '') + '</div>' :
       o.scheduled ? '<div class="small"><b>Scheduled → IM Delivery</b> • ' + h(o.person_name) + ' (' + h(o.person_login) + ') • ' + h(o.van) + '</div>' :
       '<div class="small muted">' + (o.return_reason ? '<b>Returned:</b> ' + h(o.return_reason) : 'Delivery person set nahi • IM Delivery mein nahi jayega') + '</div>';
@@ -2160,7 +2165,8 @@ function sdMount(v, day, reload) {
       }).join('') + '</select></div>' +
       '<div><label>Vehicle</label><select id="sdVan"><option value="">Chunein…</option>' + r.vans.map(function (x) { return '<option value="' + h(x) + '"' + (form.van === x ? ' selected' : '') + '>' + h(x) + '</option>'; }).join('') + '</select></div></div>' +
       (r.people_note ? '<p class="small short">Driver list: ' + h(r.people_note) + (r.people.length ? ' (saved list dikh rahi hai)' : '') + ' <button class="sm" id="sdPeople">Retry</button></p>' : '') +
-      '<div class="row" style="margin:8px 0"><button class="primary" id="sdSave">Schedule selected (0)</button><button class="warn" id="sdClear">Clear selected plan</button></div>';
+      '<div class="row" style="margin:8px 0;flex-wrap:wrap;gap:8px"><button class="primary" id="sdSave">Schedule selected (0)</button><button class="warn" id="sdClear">Clear selected plan</button>' +
+      (r.outside ? '<button class="sm" id="oxOpen" disabled>Outside / other despatch (0)</button>' : '') + '</div>';
     if (r.problems.length) html += '<details open style="margin:8px 0"><summary><b>Delivery updates needing review (' + r.problems.length + ')</b></summary>' + r.problems.map(function (p) {
       return '<div class="small" style="padding:5px 0"><a href="#/o/' + h(p.order_id) + '">' + h(p.order_no || p.order_id) + '</a> • ' + h(SD_LABEL[p.status] || p.status) + ' • ' + h(p.person_name) + ' • ' + h(p.result_note) +
         ' <button class="sm" data-sd-dismiss="' + h(p.id) + '">Mark reviewed</button></div>';
@@ -2173,12 +2179,14 @@ function sdMount(v, day, reload) {
     if (!r.orders.length) html += '<p class="muted small">Is din koi order plan nahi hai.</p>';
     html += '<details style="margin-top:8px"><summary><b>Other Ready for despatch orders (' + r.candidates_total + ')</b></summary>' +
       '<input id="sdSearch" placeholder="Dealer / order / area search" style="margin:6px 0"><div id="sdCandidates"></div></details>';
+    if (r.outside) html += '<div id="oxPanel"></div>';
     box.innerHTML = html;
 
     function count() {
       var n = ids().length;
       $('sdSave').textContent = 'Schedule selected (' + n + ')';
       $('sdSave').disabled = !n; $('sdClear').disabled = !n;
+      if ($('oxOpen')) { $('oxOpen').disabled = !n; $('oxOpen').textContent = 'Outside / other despatch (' + n + ')'; }
     }
     function bindRows(root) {
       Array.prototype.forEach.call(root.querySelectorAll('.sdPick'), function (c) {
@@ -2192,6 +2200,17 @@ function sdMount(v, day, reload) {
       bindRows($('sdCandidates'));
     }
     bindRows(box); candidates(); count();
+    if (r.outside) {
+      $('oxOpen').onclick = function () {
+        remember();
+        var all = {};
+        r.orders.concat(r.candidates, r.returned).forEach(function (o) { all[o.id] = o; });
+        var list = ids().map(function (id) { return all[id]; }).filter(Boolean);
+        // Kal delivery defaults to tomorrow; outside despatch offers the selected planning date, defaulting to today when viewing today.
+        oxSaveDialog(list, form.date || r.today, function (savedDate) { reload(savedDate); }).catch(fail);
+      };
+      oxMountPanel($('oxPanel'), r.outside, function () { cacheClear(); reload(day); });
+    }
     $('sdSearch').oninput = candidates;
     $('sdPerson').onchange = function () {
       var p = r.people.filter(function (x) { return String(x.id) === String(val('sdPerson')); })[0];
@@ -2245,14 +2264,415 @@ function sdMount(v, day, reload) {
   load(false);
 }
 
+// ---------------- v71: outside / other despatch
+var OX_STATE = { open: 'Day-end update baaki', approval_pending: 'Approval pending', rejected: 'Approval rejected', delivered: 'Delivered' };
+Object.assign(SD_LABEL, { outside_despatch: 'Outside despatch recorded', proof_uploaded: 'Proof uploaded', approval_requested: 'Approval requested',
+  approval_rejected: 'Approval rejected', outside_cancelled: 'Outside despatch changed / cleared' });
+function oxIsApprover() {
+  var u = S.user; if (!u) return false;
+  return u.role === 'admin' || (Number(u.id) === 16 && String(u.username || '').trim().toLowerCase() === 'pandey');
+}
+function oxFlat(o) {
+  if (o.outside) return o;
+  if (!o.ox_id) return { id: Number(o.id), order_no: String(ono(o)), dealer_name: o.dealer_name || o.store_name || '', stage: o.stage,
+    date: String(o.plan_delivery_date || ''), scheduled: o.plan_schedule_id ? 1 : 0, outside: null };
+  var x = {};
+  ['ox_id','ox_mode','ox_vehicle','ox_person','ox_mobile','ox_ref','ox_freight','ox_proof_required','ox_proof','ox_state','ox_by','ox_at',
+    'ox_approved_by','ox_approved_at','ox_approval_note','ox_closed_by','ox_closed_at','ox_proof_type'].forEach(function (k) { x[k] = o[k] == null ? '' : o[k]; });
+  x.proofs = String(o.ox_proof || '').split(/[\s,]+/).filter(Boolean);
+  x.needs_proof = Number(o.ox_proof_required) || ['bus','by hand','self'].indexOf(String(o.ox_mode).toLowerCase()) >= 0 ? 1 : 0;
+  return { id: Number(o.id), order_no: String(ono(o)), dealer_name: o.dealer_name || o.store_name || '', stage: o.stage,
+    date: String(o.plan_delivery_date || ''), scheduled: 0, outside: x };
+}
+function oxPayload(list, extra) {
+  var ids = [], expected = {};
+  list.forEach(function (o) { ids.push(Number(o.id)); expected[String(o.id)] = o.outside ? String(o.outside.ox_id) : ''; });
+  return Object.assign({ ids: ids, expected: expected }, extra || {});
+}
+function oxText(x) {
+  return '<b>' + h(x.ox_mode) + '</b>' + (x.ox_vehicle ? ' • ' + h(x.ox_vehicle) : '') + ' • ' + h(x.ox_person) +
+    (x.ox_mobile ? ' • <a href="tel:' + h(x.ox_mobile) + '">' + h(x.ox_mobile) + '</a>' : '') +
+    (x.ox_ref ? ' • Ref / bilty: ' + h(x.ox_ref) : '') +
+    (x.ox_freight !== '' && x.ox_freight != null ? ' • Freight: ₹' + h(x.ox_freight) : '');
+}
+function oxProofLinks(id, files) {
+  return (files || []).map(function (f, i) {
+    return '<button type="button" class="sm" style="margin:3px 4px 0 0" data-ox-proof="' + h(id) + ':' + h(f) + '">Proof ' + (i + 1) + '</button>';
+  }).join('');
+}
+document.addEventListener('click', function (e) {
+  var b = e.target && e.target.closest ? e.target.closest('[data-ox-proof]') : null;
+  if (!b) return;
+  var p = b.getAttribute('data-ox-proof').split(':');
+  call('oxProof', { order_id: Number(p[0]), file_id: p[1] }).then(function (r) {
+    if (r.mime === 'application/pdf') {
+      var bytes = atob(r.b64), arr = new Uint8Array(bytes.length);
+      for (var i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
+      var url = URL.createObjectURL(new Blob([arr], { type: 'application/pdf' }));
+      sheet('<h3>Delivery proof</h3><a class="btn primary" target="_blank" rel="noopener" href="' + url + '">Open PDF</a><a class="btn" download="delivery-proof.pdf" href="' + url + '">Download PDF</a>');
+    } else {
+      sheet('<h3>Delivery proof</h3><img alt="Delivery proof" src="data:' + h(r.mime) + ';base64,' + r.b64 + '" style="width:100%;height:auto">');
+    }
+  }).catch(fail);
+});
+function oxOrderCard(o) {
+  if (!feat('outside_despatch')) return '';
+  var f = oxFlat(o), x = f.outside, out = '';
+  if (x) {
+    out += '<div class="small" style="margin:8px 0;padding:9px;background:#f7f4f8;border-radius:10px;overflow-wrap:anywhere">' +
+      '<div><b>Outside / other despatch</b> • IM Warehouse day-end update</div><div>' + oxText(x) + '</div>' +
+      '<div class="muted">Recorded by ' + h(x.ox_by) + ' • ' + h(tm(x.ox_at)) + ' IST</div>' +
+      '<div>Status: <b>' + h(OX_STATE[x.ox_state] || x.ox_state) + '</b>' +
+      (x.ox_state === 'delivered' ? ' • ' + h(tm(x.ox_closed_at)) + ' IST • by ' + h(x.ox_closed_by) : '') + '</div>' +
+      (x.ox_approved_by ? '<div>Approved by ' + h(x.ox_approved_by) + ' • ' + h(tm(x.ox_approved_at)) + ' IST' + (x.ox_approval_note ? ' • ' + h(x.ox_approval_note) : '') + '</div>' :
+        x.ox_state === 'rejected' ? '<div class="short">Rejected: ' + h(x.ox_approval_note) + '</div>' : '') +
+      ((can('delivery') || oxIsApprover()) ? oxProofLinks(o.id, x.proofs) : x.proofs.length ? '<div>' + x.proofs.length + ' proof file(s)</div>' : '') + '</div>';
+  }
+  var buttons = '';
+  if (['cancelled','merged','delivered'].indexOf(o.stage) < 0 && !o.archived_at) {
+    if (can('delivery')) {
+      if (!x && o.stage !== 'dispatched') buttons += '<button class="sm" data-ox-order="' + h(o.id) + '" data-ox-do="save">Outside / other despatch</button>';
+      if (x) {
+        buttons += '<button class="sm primary" data-ox-order="' + h(o.id) + '" data-ox-do="close">Day-end update</button>' +
+          (o.stage !== 'dispatched' ? ' <button class="sm" data-ox-order="' + h(o.id) + '" data-ox-do="save">Change outside despatch</button> <button class="sm warn" data-ox-order="' + h(o.id) + '" data-ox-do="clear">Clear outside despatch</button>' : '');
+      }
+    }
+    if (x && x.ox_state === 'approval_pending' && oxIsApprover()) buttons += ' <a class="btn sm primary" href="#/oxa">Review approval</a>';
+  }
+  if (buttons) out += '<div style="margin:8px 0;line-height:2">' + buttons + '</div>';
+  return out;
+}
+document.addEventListener('click', function (e) {
+  var b = e.target && e.target.closest ? e.target.closest('[data-ox-order]') : null;
+  if (!b) return;
+  var id = Number(b.getAttribute('data-ox-order')), act = b.getAttribute('data-ox-do');
+  function done() { cacheClear(); route(); }
+  call('order', { id: id }, true).then(function (r) {
+    var f = oxFlat(r.order);
+    if (act === 'save') return oxSaveDialog([f], f.date && f.date >= today() ? f.date : today(), done);
+    if (act === 'close') {
+      if (!f.outside) throw new Error('Plan badal gaya hai. Refresh karein.');
+      return oxCloseDialog([f], done);
+    }
+    if (act === 'clear') {
+      if (!confirm('Outside despatch clear karein?')) return;
+      return call('oxClear', { ids: [id], expected: oxPayload([f]).expected }).then(function () { toast('Plan cleared'); done(); });
+    }
+  }).catch(fail);
+});
+
+function oxLockDialog(d, on) {
+  Array.prototype.forEach.call(d.querySelectorAll('button,input,select,textarea'), function (el) {
+    if (on) { el.setAttribute('data-ox-was', el.disabled ? '1' : '0'); el.disabled = true; }
+    else { el.disabled = el.getAttribute('data-ox-was') === '1'; el.removeAttribute('data-ox-was'); }
+  });
+}
+function oxSaveDialog(list, date, done) {
+  if (!list.length) return fail(new Error('Orders chunein.'));
+  return call('oxBoard', { date: date || today() }, true).then(function (r) {
+    var old = list.length === 1 && list[0].outside ? list[0].outside : null, modes = r.modes;
+    var initialDate = date && date >= r.today ? date : (r.today);
+    var d = sheet('<style>.oxInput{width:100%;box-sizing:border-box}.oxActions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}</style>' +
+      '<h3>Outside / other despatch • ' + list.length + ' order(s)</h3><p class="small muted">Yeh orders IM Delivery mein nahi jayenge. Day end par warehouse Delivered / Not delivered karega.</p>' +
+      '<div class="grid2"><div><label>Delivery date</label><input class="oxInput" type="date" id="oxDate" min="' + h(r.today) + '" value="' + h(initialDate) + '"></div>' +
+      '<div><label>Mode</label><select class="oxInput" id="oxMode"><option value="">Chunein…</option>' + modes.map(function (m) {
+        return '<option' + (old && old.ox_mode === m.name ? ' selected' : '') + '>' + h(m.name) + '</option>';
+      }).join('') + '</select></div>' +
+      '<div><label id="oxVehicleLbl">Vehicle / bike number</label><input class="oxInput" id="oxVehicle" maxlength="40" value="' + h(old ? old.ox_vehicle : '') + '"></div>' +
+      '<div><label>Driver / person name</label><input class="oxInput" id="oxPerson" maxlength="80" value="' + h(old ? old.ox_person : '') + '"></div>' +
+      '<div><label id="oxMobileLbl">Mobile number</label><input class="oxInput" id="oxMobile" type="tel" inputmode="tel" maxlength="20" value="' + h(old ? old.ox_mobile : '') + '"></div>' +
+      '<div><label>Transporter / bilty no (optional)</label><input class="oxInput" id="oxRef" maxlength="80" value="' + h(old ? old.ox_ref : '') + '"></div>' +
+      '<div><label>Freight amount per order ₹ (optional)</label><input class="oxInput" id="oxFreight" type="number" min="0" step="0.01" inputmode="decimal" value="' + h(old ? old.ox_freight : '') + '"></div></div>' +
+      '<p class="small muted" id="oxHint"></p><p class="small short" id="oxErr"></p>' +
+      '<div class="oxActions"><button class="primary" id="oxSaveBtn">Save outside despatch</button></div>');
+    function mode() { return modes.filter(function (m) { return m.name === $('oxMode').value; })[0] || null; }
+    function hint() {
+      var m = mode();
+      $('oxVehicleLbl').textContent = 'Vehicle / bike' + (m && m.name === 'Bus' ? ' / bus' : '') + ' number' + (m && !m.vehicle ? ' (optional)' : '');
+      $('oxMobileLbl').textContent = 'Mobile number' + (m && !m.mobile ? ' (optional)' : '');
+      $('oxHint').textContent = !m ? '' : m.proof ? 'Delivered ke liye bill / bilty / receipt photo ya Pandeyji / Admin ki approval zaroori hai.' : 'Bill / receipt photo optional hai.';
+    }
+    $('oxMode').onchange = function () {
+      var m = mode();
+      if (m && m.name === 'Self' && !val('oxPerson')) { $('oxPerson').value = S.user.name || ''; if (!val('oxMobile') && S.user.mobile) $('oxMobile').value = S.user.mobile; }
+      hint();
+    };
+    hint();
+    $('oxSaveBtn').onclick = function () {
+      var m = mode(), p = { ids: list.map(function (o) { return Number(o.id); }), date: val('oxDate'), mode: val('oxMode'), vehicle: val('oxVehicle'),
+        person: val('oxPerson'), mobile: val('oxMobile'), ref: val('oxRef'), freight: val('oxFreight') };
+      function err(t) { $('oxErr').textContent = t; }
+      if (!p.date || !m) return err('Date aur mode chunein.');
+      if (m.vehicle && !p.vehicle) return err('Vehicle / bike / bus number likhein.');
+      if (!p.person) return err('Driver / person ka naam likhein.');
+      if (m.mobile && !p.mobile) return err('Mobile number likhein.');
+      var previous = list.filter(function (o) { return o.scheduled || o.outside; }).length;
+      if (previous && !confirm(previous + ' order(s) ka pehle se delivery plan hai. Use outside despatch se badlein?\nPending approval aur pehle ka proof naye plan par nahi jayega.')) return;
+      oxLockDialog(d, true); $('oxErr').textContent = '';
+      call('oxSave', p).then(function (res) {
+        d.remove(); cacheClear(); toast((res.saved + res.unchanged) + ' orders • ' + res.mode + ' • IM Delivery mein nahi jayenge'); done(res.date);
+      }).catch(function (e) { oxLockDialog(d, false); $('oxErr').textContent = e.message; });
+    };
+  });
+}
+function oxReadFile(file) {
+  if (file && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || ''))) {
+    if (file.size > 3 * 1024 * 1024) return Promise.reject(new Error('PDF 3 MB se badi hai.'));
+    return new Promise(function (ok, bad) {
+      var rd = new FileReader(); rd.onerror = function () { bad(new Error('PDF padh nahi paye.')); };
+      rd.onload = function () { ok({ mime: 'application/pdf', b64: String(rd.result).split(',')[1] }); };
+      rd.readAsDataURL(file);
+    });
+  }
+  return compressImg(file);
+}
+function oxCloseDialog(list, done) {
+  if (!list.length) return fail(new Error('Orders chunein.'));
+  return call('oxBoard', { date: today() }, true).then(function (board) {
+    var fresh = {}, all = board.orders.concat(board.pending);
+    all.forEach(function (o) { fresh[o.id] = o; });
+    // Use the server's current proof rules for future dates as well.
+    return Promise.all(list.map(function (o) {
+      if (fresh[o.id]) return fresh[o.id];
+      return call('sdOrder', { id: o.id }, true).then(function (r) { return r.order; });
+    })).then(function (current) {
+      for (var i = 0; i < list.length; i++) {
+        if (!current[i] || !current[i].outside || ['cancelled','merged','delivered'].indexOf(current[i].stage) >= 0 ||
+            String(current[i].outside.ox_id) !== String(list[i].outside.ox_id)) throw new Error('Plan ya status badal gaya hai. Refresh karein.');
+      }
+      oxCloseRender(current, board, done);
+    });
+  });
+}
+function oxCloseRender(list, board, done) {
+  var needs = list.filter(function (o) { return o.outside.needs_proof && !o.outside.proofs.length; });
+  var required = list.some(function (o) { return o.outside.needs_proof; });
+  var d = sheet('<h3>Day-end update • ' + list.length + ' order(s)</h3>' +
+    '<div class="small" style="max-height:150px;overflow:auto;margin-bottom:8px">' + list.map(function (o) {
+      return '<div style="padding:3px 0"><b>' + h(o.dealer_name) + '</b> • ' + h(o.order_no) + ' • ' + h(o.outside.ox_mode) +
+        (o.outside.ox_vehicle ? ' ' + h(o.outside.ox_vehicle) : '') + ' • ' + h(OX_STATE[o.outside.ox_state] || '') +
+        (o.outside.proofs.length ? ' • ' + o.outside.proofs.length + ' proof' : '') + '</div>';
+    }).join('') + '</div>' +
+    '<label>Update</label><select id="oxStatus" style="width:100%"><option value="delivered">Delivered</option>' +
+    (needs.length && needs.length === list.length ? '<option value="request_approval">Bina photo • Pandeyji / Admin se approval maangein</option>' : '') +
+    (needs.length && needs.length === list.length && board.can_approve ? '<option value="approve_now">Approve now and mark Delivered</option>' : '') +
+    '<option value="not_delivered">Not delivered • wapas Ready for despatch</option></select>' +
+    '<div id="oxDeliverFields"><label>Receiver (optional)</label><input id="oxReceiver" maxlength="80" style="width:100%;box-sizing:border-box">' +
+    '<label id="oxProofLbl"></label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px"><label class="btn sm">📷 Camera<input id="oxCam" type="file" accept="image/*" capture="environment" style="display:none"></label>' +
+    '<label class="btn sm">Photo / PDF<input id="oxFiles" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple style="display:none"></label></div>' +
+    '<div class="small muted" id="oxFileInfo">' + (list.length > 1 ? 'Upload ki hui file sab ' + list.length + ' selected orders par lagegi.' : '') + '</div></div>' +
+    '<div id="oxReasonBox" style="display:none"><label>Not delivered reason</label><input id="oxReason" maxlength="200" list="oxReasons" style="width:100%;box-sizing:border-box"><datalist id="oxReasons"><option value="Dealer closed"><option value="Refused"><option value="Payment pending"><option value="Address nahi mila"><option value="Returned to warehouse"></datalist></div>' +
+    '<label>Note (optional)</label><input id="oxNote" maxlength="200" style="width:100%;box-sizing:border-box">' +
+    '<p class="small short" id="oxCloseErr"></p><div style="margin-top:12px"><button class="primary" id="oxCloseSave">Save update</button></div>');
+  var files = [];
+  function addFiles(input) {
+    Array.prototype.forEach.call(input.files || [], function (f) { files.push({ file: f, uploaded: false }); });
+    input.value = ''; showFiles();
+  }
+  function showFiles() {
+    $('oxFileInfo').innerHTML = files.map(function (f, i) {
+      return '<div>' + h(f.file.name) + (f.uploaded ? ' • uploaded' : ' <button type="button" class="sm" data-ox-rm="' + i + '">Remove</button>') + '</div>';
+    }).join('') + (list.length > 1 ? '<div>Upload ki hui file sab ' + list.length + ' selected orders par lagegi.</div>' : '');
+    Array.prototype.forEach.call(d.querySelectorAll('[data-ox-rm]'), function (b) {
+      b.onclick = function () { files.splice(Number(b.getAttribute('data-ox-rm')), 1); showFiles(); };
+    });
+    updateLabels();
+  }
+  function updateLabels() {
+    $('oxProofLbl').textContent = 'Bill / bilty / receipt' + (needs.length ? ' (required unless approved)' : required ? '' : ' (optional)');
+  }
+  $('oxCam').onchange = function () { addFiles(this); };
+  $('oxFiles').onchange = function () { addFiles(this); };
+  function statusChange() {
+    var s = val('oxStatus');
+    $('oxReasonBox').style.display = s === 'not_delivered' ? '' : 'none';
+    $('oxDeliverFields').style.display = s === 'not_delivered' ? 'none' : '';
+    $('oxCloseSave').textContent = s === 'delivered' ? 'Mark Delivered (' + list.length + ')' : s === 'not_delivered' ? 'Mark Not delivered (' + list.length + ')' :
+      s === 'request_approval' ? 'Send for approval (' + list.length + ')' : 'Approve and mark Delivered (' + list.length + ')';
+  }
+  $('oxStatus').onchange = statusChange; statusChange(); updateLabels();
+  var touched = false;
+  d.addEventListener('click', function (e) { if ((e.target === d || e.target.hasAttribute('data-close')) && touched) done(); });
+  $('oxCloseSave').onclick = function () {
+    var s = val('oxStatus'), p = oxPayload(list, { status: s, note: val('oxNote'), receiver: val('oxReceiver'), reason: val('oxReason') });
+    function err(t) { $('oxCloseErr').textContent = t; }
+    if (s === 'not_delivered' && !p.reason) return err('Not delivered ka reason likhein.');
+    var hasNew = files.length > 0;
+    if (s === 'delivered' && needs.length && !hasNew) return err('Bill / bilty / receipt upload karein ya approval maangein.' +
+      (needs.length < list.length ? ' Alag-alag modes ke orders ko alag groups mein update karein.' : ''));
+    if ((s === 'request_approval' || s === 'approve_now') && hasNew) return err('File chuni hai. Delivered chunein ya file hata dein.');
+    if (!confirm($('oxCloseSave').textContent + '?')) return;
+    oxLockDialog(d, true); $('oxCloseErr').textContent = '';
+    var chain = Promise.resolve();
+    if (s === 'delivered') files.forEach(function (f) {
+      if (f.uploaded) return;
+      chain = chain.then(function () { return oxReadFile(f.file); }).then(function (ph) {
+        return call('oxUpload', oxPayload(list, { mime: ph.mime, b64: ph.b64 }), true);
+      }).then(function () { f.uploaded = true; touched = true; });
+    });
+    chain.then(function () { return call('oxClose', p); }).then(function () {
+      d.remove(); cacheClear();
+      toast(s === 'delivered' || s === 'approve_now' ? list.length + ' order(s) Delivered' : s === 'not_delivered' ? list.length + ' order(s) wapas Ready for despatch' : 'Approval ke liye bhej diya');
+      done();
+    }).catch(function (e) { oxLockDialog(d, false); showFiles(); $('oxCloseErr').textContent = e.message; });
+  };
+}
+
+function oxPendingHtml(list) {
+  list = list || [];
+  if (!list.length) return '';
+  return '<div class="oxPending" style="margin:12px 0;padding:10px;border:1px solid #e0b45c;border-radius:10px"><div><b>Delivery approvals pending (' + list.length + ')</b></div>' +
+    (oxIsApprover() ? '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px"><button class="sm primary" data-ox-approve-all>Approve all (' + list.length + ')</button></div>' :
+      '<div class="small muted">Pandeyji / Admin ki approval baaki hai.</div>') +
+    list.map(function (o) {
+      var x = o.outside;
+      return '<div class="small" style="border-top:1px solid #eee;padding:8px 0;overflow-wrap:anywhere"><a href="#/o/' + h(o.id) + '"><b>' + h(o.dealer_name) + '</b></a> • ' + h(o.order_no) +
+        ' • ' + h(dmy(o.date)) + '<div>' + oxText(x) + '</div><div class="muted">Despatch recorded by ' + h(x.ox_by) + '</div>' +
+        (o.blocked ? '<div class="short">' + h(o.blocked) + '</div>' : '') +
+        (oxIsApprover() ? '<div style="margin-top:5px;display:flex;gap:8px"><button class="sm primary" data-ox-approve="' + h(o.id) + '">Approve Delivered</button><button class="sm warn" data-ox-reject="' + h(o.id) + '">Reject</button></div>' : '') + '</div>';
+    }).join('') + '</div>';
+}
+function oxBindPending(root, list, done) {
+  function decide(orders, decision) {
+    if (!orders.length) return;
+    var note;
+    if (decision === 'reject') {
+      note = prompt('Reject karne ka reason:');
+      if (note == null) return;
+      note = note.trim(); if (!note) return fail(new Error('Reject karne ka reason likhein.'));
+    } else {
+      note = prompt(orders.length + ' order(s) ko bina photo Delivered approve karein? Note (optional):', '');
+      if (note == null) return;
+    }
+    var buttons = Array.prototype.slice.call(root.querySelectorAll('[data-ox-approve],[data-ox-reject],[data-ox-approve-all]'));
+    buttons.forEach(function (b) { b.disabled = true; });
+    call('oxDecide', oxPayload(orders, { decision: decision, note: note })).then(function () {
+      cacheClear(); toast(decision === 'approve' ? 'Approved • Delivered' : 'Approval rejected'); done();
+    }).catch(function (e) { buttons.forEach(function (b) { b.disabled = false; }); fail(e); });
+  }
+  Array.prototype.forEach.call(root.querySelectorAll('[data-ox-approve],[data-ox-reject]'), function (b) {
+    b.onclick = function () {
+      var decision = b.hasAttribute('data-ox-approve') ? 'approve' : 'reject';
+      var id = Number(b.getAttribute(decision === 'approve' ? 'data-ox-approve' : 'data-ox-reject'));
+      decide(list.filter(function (o) { return Number(o.id) === id; }), decision);
+    };
+  });
+  var all = root.querySelector('[data-ox-approve-all]');
+  if (all) all.onclick = function () { decide(list, 'approve'); };
+}
+
+function oxSettingsDialog(r, done) {
+  var modes = r.modes.map(function (m) { return Object.assign({}, m); });
+  var d = sheet('<h3>Outside / other despatch modes</h3><p class="small muted">Mode add ya remove karein. Bus, By hand aur Self ke liye proof / approval hamesha zaroori hai. Pehle se recorded orders nahi badlenge.</p>' +
+    '<div id="oxModeRows"></div><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button class="sm" id="oxModeAdd">+ Add mode</button><button class="primary" id="oxModeSave">Save modes</button></div><p class="small short" id="oxModeErr"></p>');
+  var root = d.querySelector('#oxModeRows');
+  function draw() {
+    root.innerHTML = modes.map(function (m, i) {
+      var fixed = ['Bus','By hand','Self'].indexOf(m.name) >= 0 || ['bus','by hand','self','by bus','by self','hand'].indexOf(String(m.name).trim().toLowerCase()) >= 0;
+      return '<div style="border-top:1px solid #eee;padding:8px 0"><div style="display:flex;gap:8px"><input aria-label="Mode name" data-ox-mi="' + i + '" data-ox-mk="name" maxlength="30" value="' + h(m.name) + '" style="flex:1;min-width:0">' +
+        '<button class="sm warn" data-ox-mdel="' + i + '">Remove</button></div><div class="small" style="display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:5px">' +
+        [['proof','Photo / approval required'],['vehicle','Vehicle number required'],['mobile','Mobile required']].map(function (k) {
+          return '<label><input type="checkbox" style="width:auto" data-ox-mi="' + i + '" data-ox-mk="' + k[0] + '"' + (m[k[0]] || (fixed && k[0] === 'proof') ? ' checked' : '') +
+            (fixed && k[0] === 'proof' ? ' disabled' : '') + '> ' + k[1] + '</label>';
+        }).join('') + '</div></div>';
+    }).join('');
+    Array.prototype.forEach.call(root.querySelectorAll('[data-ox-mi]'), function (el) {
+      el.oninput = el.onchange = function () {
+        var m = modes[Number(el.getAttribute('data-ox-mi'))], k = el.getAttribute('data-ox-mk');
+        m[k] = el.type === 'checkbox' ? (el.checked ? 1 : 0) : el.value;
+      };
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('[data-ox-mdel]'), function (b) {
+      b.onclick = function () { modes.splice(Number(b.getAttribute('data-ox-mdel')), 1); draw(); };
+    });
+  }
+  draw();
+  d.querySelector('#oxModeAdd').onclick = function () { modes.push({ name: '', proof: 1, vehicle: 0, mobile: 1 }); draw(); };
+  d.querySelector('#oxModeSave').onclick = function () {
+    var b = this; b.disabled = true;
+    modes.forEach(function (m) { m.name = String(m.name || '').trim(); });
+    call('oxSaveModes', { modes: modes }).then(function () { d.remove(); toast('Modes saved'); done(); }).catch(function (e) { b.disabled = false; d.querySelector('#oxModeErr').textContent = e.message; });
+  };
+}
+
+function oxMountPanel(root, initial, reload) {
+  if (!root || !initial) return;
+  var r = initial, sel = {};
+  function open(o) { return o.outside && ['cancelled','merged','delivered'].indexOf(o.stage) < 0 && o.outside.ox_state !== 'delivered'; }
+  function draw() {
+    var groups = [];
+    r.orders.forEach(function (o) {
+      var x = o.outside, k = JSON.stringify([o.date, x.ox_mode, sdVeh(x.ox_vehicle) || x.ox_vehicle, x.ox_person, x.ox_mobile]);
+      var g = groups.filter(function (y) { return y.k === k; })[0];
+      if (!g) { g = { k: k, list: [] }; groups.push(g); }
+      g.list.push(o);
+    });
+    var html = '<div style="border-top:2px solid #eee;margin-top:14px;padding-top:10px"><h3>Outside / other despatch • day end</h3>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0"><input type="date" class="oxDay" aria-label="Outside despatch date" value="' + h(r.date) + '" style="max-width:100%">' +
+      (r.date !== r.today ? '<button class="sm oxToday">Today</button>' : '') +
+      (r.can_settings ? '<button class="sm oxModes">Edit modes</button>' : '') + '</div>';
+    html += oxPendingHtml(r.pending);
+    if (!groups.length) html += '<p class="small muted">Is din koi outside despatch nahi hai.</p>';
+    groups.forEach(function (g, i) {
+      var x = g.list[0].outside, n = g.list.filter(open).length;
+      html += '<div style="margin-top:10px;border:1px solid #e5e5e5;border-radius:10px;padding:9px"><div class="small" style="overflow-wrap:anywhere">' + oxText(x) +
+        '<div class="muted">' + h(dmy(g.list[0].date)) + (g.list[0].date < r.today && n ? ' • <b class="short">pichhla din</b>' : '') + ' • ' + n + ' open / ' + g.list.length + ' order(s)</div></div>' +
+        g.list.map(function (o) {
+          return '<div class="small" style="display:flex;gap:9px;align-items:flex-start;border-top:1px solid #eee;padding:7px 0;margin-top:4px;overflow-wrap:anywhere">' +
+            (open(o) ? '<input type="checkbox" class="oxPick" value="' + h(o.id) + '" style="width:auto;margin-top:3px"' + (sel[o.id] ? ' checked' : '') + ' aria-label="Select outside order">' : '') +
+            '<div style="flex:1;min-width:0"><a href="#/o/' + h(o.id) + '"><b>' + h(o.dealer_name) + '</b></a> <span class="muted">' + h(o.order_no) + '</span><div>' + h(OX_STATE[o.outside.ox_state] || o.outside.ox_state) +
+            (o.outside.ox_proof_type ? ' • ' + h(o.outside.ox_proof_type) : '') + (o.blocked && open(o) ? ' • <span class="short">' + h(o.blocked) + '</span>' : '') + '</div>' +
+            (o.outside.ox_state === 'rejected' ? '<div class="short">' + h(o.outside.ox_approval_note) + '</div>' : '') + oxProofLinks(o.id, o.outside.proofs) + '</div></div>';
+        }).join('') +
+        (n ? '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:5px"><button class="sm primary" data-ox-bulk="' + i + '">Update whole group (' + n + ')</button><button class="sm" data-ox-select="' + i + '">Select group</button></div>' : '') + '</div>';
+    });
+    html += '<div style="margin-top:10px"><button class="primary oxUpdate" disabled>Update selected outside orders (0)</button></div></div>';
+    root.innerHTML = html;
+    function selected() { return r.orders.filter(function (o) { return sel[o.id] && open(o); }); }
+    function count() { var n = selected().length, b = root.querySelector('.oxUpdate'); b.disabled = !n; b.textContent = 'Update selected outside orders (' + n + ')'; }
+    function changed() { if (root.isConnected) { if (loadedSeparate) loadDay(r.date); } reload(); }
+    var loadedSeparate = root.getAttribute('data-ox-separate') === '1';
+    function loadDay(day) {
+      call('oxBoard', { date: day }, true).then(function (next) { r = next; sel = {}; root.setAttribute('data-ox-separate', '1'); draw(); }).catch(fail);
+    }
+    root.querySelector('.oxDay').onchange = function () { if (this.value) loadDay(this.value); };
+    if (root.querySelector('.oxToday')) root.querySelector('.oxToday').onclick = function () { loadDay(r.today); };
+    if (root.querySelector('.oxModes')) root.querySelector('.oxModes').onclick = function () { oxSettingsDialog(r, function () { reload(); }); };
+    Array.prototype.forEach.call(root.querySelectorAll('.oxPick'), function (c) { c.onchange = function () { sel[c.value] = c.checked; count(); }; });
+    Array.prototype.forEach.call(root.querySelectorAll('[data-ox-bulk]'), function (b) {
+      b.onclick = function () { oxCloseDialog(groups[Number(b.getAttribute('data-ox-bulk'))].list.filter(open), changed).catch(fail); };
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('[data-ox-select]'), function (b) {
+      b.onclick = function () {
+        var list = groups[Number(b.getAttribute('data-ox-select'))].list.filter(open), on = list.every(function (o) { return sel[o.id]; });
+        list.forEach(function (o) { sel[o.id] = !on; });
+        Array.prototype.forEach.call(root.querySelectorAll('.oxPick'), function (c) { c.checked = !!sel[c.value]; });
+        count();
+      };
+    });
+    root.querySelector('.oxUpdate').onclick = function () { oxCloseDialog(selected(), changed).catch(fail); };
+    oxBindPending(root, r.pending, changed);
+    count();
+  }
+  draw();
+}
+function vOutsideApprovals(v) {
+  if (!oxIsApprover() || !feat('outside_despatch')) return go('/q');
+  call('oxBoard', { date: today() }, true).then(function (r) {
+    v.innerHTML = '<h2>Delivery approvals</h2><div class="card">' + (r.pending.length ? oxPendingHtml(r.pending) : '<p class="muted">Koi delivery approval pending nahi hai.</p>') + '</div>';
+    oxBindPending(v, r.pending, function () { vOutsideApprovals(v); });
+  }).catch(fail);
+}
+
 function sdOrderCard(o) {
   if (!o) return '';
   var out = '';
+  out += oxOrderCard(o);
   if (o.plan_schedule_id) out += '<div class="small">Delivery person: <b>' + h(o.plan_person_name) + '</b> (' + h(o.plan_person_login) + ') • scheduled for IM Delivery</div>';
-  if (o.dlv_person) out += '<div class="small"><b>IM Delivery:</b> ' + h(tm(o.delivered_at)) + ' IST • ' + h(o.dlv_person) + ' • ' + h(o.dlv_vehicle) + ' • GPS ' + sdMap(o.dlv_lat, o.dlv_lng) +
+  if (o.dlv_person && !o.ox_id) out += '<div class="small"><b>IM Delivery:</b> ' + h(tm(o.delivered_at)) + ' IST • ' + h(o.dlv_person) + ' • ' + h(o.dlv_vehicle) + ' • GPS ' + sdMap(o.dlv_lat, o.dlv_lng) +
     (o.dlv_gps_acc !== '' && o.dlv_gps_acc != null ? ' (±' + h(o.dlv_gps_acc) + ' m)' : '') + (o.dlv_receiver ? ' • Receiver: ' + h(o.dlv_receiver) : '') + '</div>';
   if (Number(o.dlv_return_count)) out += '<div class="small short">Returned attempts: ' + h(o.dlv_return_count) + ' • ' + h(tm(o.dlv_return_at)) + ' • ' + h(o.dlv_return_reason) + '</div>';
-  if (can('delivery') && feat('scheduled_delivery')) out += (out || o.stage === 'packed' || o.stage === 'dispatched' || o.stage === 'delivered' ?
+  if ((can('delivery') || (feat('outside_despatch') && oxIsApprover())) && feat('scheduled_delivery')) out += (out || o.stage === 'packed' || o.stage === 'dispatched' || o.stage === 'delivered' ?
     '<details data-sd-order="' + h(o.id) + '"><summary class="small">Order to delivery history</summary><div class="sdHist small muted">Loading…</div></details>' : '');
   return out;
 }
@@ -2263,6 +2683,17 @@ document.addEventListener('toggle', function (e) {
   call('sdOrder', { id: id }, true).then(function (r) {
     if (!r.records.length) { box.innerHTML = 'IM Delivery se abhi koi update nahi aaya.'; return; }
     box.innerHTML = r.records.map(function (x) {
+      if (String(x.despatch_id || '').indexOf('OX-') === 0) {
+        return '<div style="border-top:1px solid #eee;padding:6px 0;overflow-wrap:anywhere"><b>' + h(SD_LABEL[x.status] || x.status) + '</b> • ' + h(tm(x.event_at)) + ' IST' +
+          '<div>Order ' + h(x.order_no) + (x.invoice_no ? ' • Invoice ' + h(x.invoice_no) : '') + ' • ' + h(x.dealer_name) + '</div>' +
+          '<div>' + h(dmy(x.scheduled_date)) + ' • ' + h(x.delivery_mode) + (x.vehicle ? ' • ' + h(x.vehicle) : '') + ' • ' + h(x.person_name) +
+          (x.person_mobile ? ' • ' + h(x.person_mobile) : '') + (x.delivery_ref ? ' • Ref / bilty: ' + h(x.delivery_ref) : '') +
+          (x.freight !== '' && x.freight != null ? ' • Freight: ₹' + h(x.freight) : '') + '</div>' +
+          '<div>By ' + h(x.recorded_by) + (x.receiver ? ' • Receiver ' + h(x.receiver) : '') + (x.reason ? ' • ' + h(x.reason) : '') + (x.note ? ' • ' + h(x.note) : '') + '</div>' +
+          (x.approved_by ? '<div>' + (x.approval_status === 'rejected' ? 'Rejected by ' : 'Approved by ') + h(x.approved_by) + ' • ' + h(tm(x.approved_at)) + ' IST</div>' :
+            x.approval_status ? '<div>Approval: ' + h(x.approval_status) + '</div>' : '') +
+          oxProofLinks(id, String(x.proof_files || '').split(/[\s,]+/).filter(Boolean)) + '</div>';
+      }
       return '<div style="border-top:1px solid #eee;padding:6px 0"><b>' + h(SD_LABEL[x.status] || x.status) + '</b> • ' + h(tm(x.event_at)) + ' IST' +
         '<div>Order ' + h(x.order_no) + (x.invoice_no ? ' • Invoice ' + h(x.invoice_no) : '') + ' • ' + h(x.dealer_name) + '</div>' +
         '<div>Scheduled ' + h(dmy(x.scheduled_date)) + ' • ' + h(x.vehicle) + ' • ' + h(x.person_name) + ' (' + h(x.person_login) + ')</div>' +
