@@ -262,7 +262,26 @@ function hasPerOrderMode() { return feat('per_order_deliver_mode'); } /* v62 (ba
 function hasBillNoInv() { return feat('bill_no_invoice'); }
 /** v62: billed + pushed to Ready for despatch without invoice details (invoice comes later via the ERP bill import / link). */
 function noInvoiceO(o) { return !!o && o.bill_source === 'no invoice' && !o.invoice_no; }
-function badges(o) { return ' <span class="pill src">' + h(srcOf(o)) + '</span>' + (o.bill_source === 'no invoice' && !o.invoice_no ? ' <span class="pill st-hold" title="Bina invoice details ke Ready for despatch par bheja gaya. Invoice baad mein Billing import se judega.">🧾 Invoice baaki</span>' : '') + (o.priority === 'Urgent' ? ' <span class="pill st-hold">URGENT</span>' : '') + ((o.dups || []).length ? ' <span class="pill st-hold" title="Same dealer, overlapping items / amount, paas ki date">⚠ Possible duplicate</span>' : '') + (o.pending_status === 'open' && Number(o.pending_qty) > 0 ? ' <span class="pill st-hold">Pending leftover ' + pcs(o.pending_qty) + '</span>' : '') + (o.pending_status === 'complete' ? ' <span class="pill" style="background:#e6f4ea;color:#1e7e34">Pending complete</span>' : '') + ((o.pending_tag || Number(o.parent_order_id) > 0) ? ' <span class="pill pe" style="background:#efe3ff;color:#5b2a86" title="' + h('Purana order: ' + (o.parent_order_no || '')) + '">↩ Pending executed</span>' : '') + ((Number(o.carried) || (o.carry_month && o.stage !== 'delivered' && o.stage !== 'cancelled')) ? ' <span class="pill" style="background:#fff4e0;color:#8a5a00" title="Pichhle mahine ka HOLD / not executed order: is mahine mein carry forward">↪ Carried ' + h(String(o.carry_month || '').slice(0, 7)) + (o.carry_from ? ' (' + h(o.carry_from) + ' se)' : '') + '</span>' : '') + planBadge(o); }
+function clBlocked(o) { return !!o && !isStore(o) && (o.cl_status === 'pending' || o.cl_status === 'no_limit' || o.cl_status === 'rejected'); }
+function isClApprover() { var u = S.user || {}; if (u.role === 'admin') return true; return /^pandey/i.test(String(u.username || '').trim()) || /^pandey/i.test(String(u.name || '').trim()); }
+function clBadge(o) {
+  if (!o || !o.cl_status || isStore(o)) return '';
+  if (o.cl_status === 'pending') return ' <span class="pill st-hold" title="Order estimated value dealer ki 3-month credit limit se upar hai. Pandeyji / Admin approval zaroori hai.">⚠ Above credit limit</span>';
+  if (o.cl_status === 'no_limit') return ' <span class="pill st-hold" title="Dealer ki last-year sale nahi hai (no credit limit). Pandeyji / Admin approval zaroori hai.">⚠ No credit limit</span>';
+  if (o.cl_status === 'rejected') return ' <span class="pill st-cancelled" title="' + h('Credit rejected: ' + (o.cl_note || '')) + '">✕ Credit rejected</span>';
+  if (o.cl_status === 'approved') return ' <span class="pill" style="background:#e6f4ea;color:#1e7e34" title="' + h('Approved by ' + (o.cl_by || '')) + '">✓ Credit approved</span>';
+  return '';
+}
+function clSummaryLine(o) {
+  if (!o || !clBlocked(o)) return '';
+  var ev = Number(o.cl_est_val || o.ordered_value) || 0, lim = Number(o.cl_limit) || 0;
+  var os = (o.cl_net_os !== '' && o.cl_net_os != null) ? ' • O/S ' + inr(o.cl_net_os) : '';
+  var msg = o.cl_status === 'rejected'
+    ? 'Credit rejected (' + h(o.cl_by || '') + '): ' + h(o.cl_note || '')
+    : (o.cl_status === 'no_limit' ? 'No credit limit set (est. ' + inr(ev) + os + ') — Pandeyji approval baaki' : 'Est. ' + inr(ev) + ' > Limit ' + inr(lim) + os + ' — Pandeyji approval baaki');
+  return '<div class="small short">🔒 ' + msg + '</div>';
+}
+function badges(o) { return ' <span class="pill src">' + h(srcOf(o)) + '</span>' + clBadge(o) + (o.bill_source === 'no invoice' && !o.invoice_no ? ' <span class="pill st-hold" title="Bina invoice details ke Ready for despatch par bheja gaya. Invoice baad mein Billing import se judega.">🧾 Invoice baaki</span>' : '') + (o.priority === 'Urgent' ? ' <span class="pill st-hold">URGENT</span>' : '') + ((o.dups || []).length ? ' <span class="pill st-hold" title="Same dealer, overlapping items / amount, paas ki date">⚠ Possible duplicate</span>' : '') + (o.pending_status === 'open' && Number(o.pending_qty) > 0 ? ' <span class="pill st-hold">Pending leftover ' + pcs(o.pending_qty) + '</span>' : '') + (o.pending_status === 'complete' ? ' <span class="pill" style="background:#e6f4ea;color:#1e7e34">Pending complete</span>' : '') + ((o.pending_tag || Number(o.parent_order_id) > 0) ? ' <span class="pill pe" style="background:#efe3ff;color:#5b2a86" title="' + h('Purana order: ' + (o.parent_order_no || '')) + '">↩ Pending executed</span>' : '') + ((Number(o.carried) || (o.carry_month && o.stage !== 'delivered' && o.stage !== 'cancelled')) ? ' <span class="pill" style="background:#fff4e0;color:#8a5a00" title="Pichhle mahine ka HOLD / not executed order: is mahine mein carry forward">↪ Carried ' + h(String(o.carry_month || '').slice(0, 7)) + (o.carry_from ? ' (' + h(o.carry_from) + ' se)' : '') + '</span>' : '') + planBadge(o); }
 function pill(o) { return '<span class="pill st-' + h(o.stage) + '">' + h(stageLbl(o.stage)) + '</span>' + (o.stage === 'new' && Number(o.needs_punch) ? ' <span class="pill st-hold">Trylo: punching baaki</span>' : '') + (Number(o.hold) ? ' <span class="pill st-hold">HOLD</span>' : ''); }
 // ---------------- SLA (bill within deadline)
 var SLA_CLS = { 'On time': 'sla-ok', 'Due soon': 'sla-soon', 'Delayed': 'sla-late', 'Waiting for stock': 'sla-wait' };
@@ -638,7 +657,7 @@ function cardInner(o) {
     '<div class="small">' + slaBadge(o) + '</div><div class="small muted">' + h(dmy(o.order_date)) + ' • ' + (o.zone ? '<b>' + h(o.zone) + '</b> / ' : '') + h(o.area || 'area ?') + (o.route ? ' • ' + h(o.route) : '') + (o.beat_day ? ' • beat ' + h(o.beat_day) : '') + (o.salesman ? ' • ' + h(o.salesman) : '') + (o.taken_by ? ' • liya: ' + h(o.taken_by) : '') + (o.expected_date ? ' • exp ' + h(dmy(o.expected_date)) : '') + (o.plan_delivery_date ? ' • plan ' + h(dmy(o.plan_delivery_date)) + (o.plan_van ? ' ' + h(o.plan_van) : '') : '') + '</div>' +
     '<div class="small">' + (o.lines || []).map(function (l) { return h(l.brand) + ' ' + pcs(l.ordered_qty); }).join(' + ') + ((o.lines || []).length > 1 ? ' = <b>' + pcs(o.pcs) + '</b>' : '') +
     [['Punch', o.punch_name], ['P', o.picker_name], ['C', o.checker_name], ['B', o.biller_name], ['Pk', o.packer_name]].filter(function (x) { return x[1]; }).map(function (x) { return ' • ' + x[0] + ': ' + h(x[1]); }).join('') + (o.invoice_no ? ' • Inv ' + h(o.invoice_no) : '') + (o.vehicle || o.delivery_mode ? ' • ' + h(o.vehicle || o.delivery_mode) : '') + (formatBoxes(o) ? ' • ' + h(formatBoxes(o)) : '') + '</div>' + puBadge(o) +
-    (Number(o.hold) ? '<div class="small short">Hold: ' + h(o.hold_reason) + ' ' + h(o.hold_note) + '</div>' : '') + (o.stage === 'cancelled' ? '<div class="small short">Cancel: ' + h(o.cancel_reason) + '</div>' : '') + pendingWarnHtml(o) + erpPendHtml(o);
+    (Number(o.hold) ? '<div class="small short">Hold: ' + h(o.hold_reason) + ' ' + h(o.hold_note) + '</div>' : '') + clSummaryLine(o) + (o.stage === 'cancelled' ? '<div class="small short">Cancel: ' + h(o.cancel_reason) + '</div>' : '') + pendingWarnHtml(o) + erpPendHtml(o);
 }
 function card(o, sel, extra) {
   /* v41 fix: list.map(card) passes (o, index, array). Only a real true / string counts. */
@@ -663,9 +682,9 @@ function orderBrandKeys(o) {
   ls.forEach(function (l) { var k = l && qBrandKey(l.brand); if (k) m[k] = 1; });
   return Object.keys(m);
 }
-function qHoldMode(x) { return x === 'hold' || x === 'not' ? x : ''; }
-/** qh: '' = All, 'hold' = held orders (manual + Hold list auto-hold, both set o.hold = 1), 'not' = not held. */
-function qHoldOk(o, qh) { if (qh === 'hold') return !!Number(o && o.hold); if (qh === 'not') return !Number(o && o.hold); return true; }
+function qHoldMode(x) { return x === 'hold' || x === 'not' || x === 'cl' ? x : ''; }
+/** qh: '' = All, 'hold' = held orders, 'not' = not held, 'cl' = waiting on credit limit approval. */
+function qHoldOk(o, qh) { if (qh === 'hold') return !!Number(o && o.hold); if (qh === 'not') return !Number(o && o.hold); if (qh === 'cl') return clBlocked(o); return true; }
 /** qb: '' = All brands, Q_BRAND_NONE = orders without a brand, else a brand key. Mixed orders (TRYLO + C9) match each of their brands. */
 function qBrandOk(o, qb) {
   if (!qb) return true;
@@ -1898,7 +1917,7 @@ function openQtyEdit(o, ondone) {
 function vOrder(v, id) {
   STEPS[3][3] = hasCP2() ? 'Check & Pack' : 'Check'; STEPS[4][3] = hasCP2() ? 'Bill (ready for dispatch)' : 'Bill'; STEPS[5][3] = hasCP2() ? 'Pack (purane billed order)' : 'Pack (ready for dispatch)';
   call('order', { id: id }).then(function (r) {
-    var o = r.order, cyc = pendingCycleOf(o), manEdit = canNew() && /^W-/.test(o.src_id) && o.stage !== 'cancelled' && !o.invoice_no && S.m.stages.indexOf(o.stage) < S.m.stages.indexOf('billed'), nx = nextStep(o), mine = nx && ((stepRoles(nx).indexOf(role()) >= 0 && pcStepMine(nx, o)) || (nx === 'punch' && myPunch(o))) && !Number(o.hold), si = S.m.stages.indexOf(o.stage);
+    var o = r.order, cyc = pendingCycleOf(o), manEdit = canNew() && /^W-/.test(o.src_id) && o.stage !== 'cancelled' && !o.invoice_no && S.m.stages.indexOf(o.stage) < S.m.stages.indexOf('billed'), nx = nextStep(o), mine = nx && ((stepRoles(nx).indexOf(role()) >= 0 && pcStepMine(nx, o)) || (nx === 'punch' && myPunch(o))) && !Number(o.hold) && !(o.stage === 'new' && clBlocked(o)), si = S.m.stages.indexOf(o.stage);
     var tl = '<ul class="tl"><li class="done"><b>Order aaya</b> <span class="small muted">' + h(dmy(o.order_date)) + ' • ' + h(o.salesman) + ' (' + (/^W-/.test(o.src_id) ? h(srcOf(o)) + ', liya ' + h(o.taken_by) : 'Sales Tracker #' + h(o.src_id)) + ')</span></li>' + STEPS.filter(function (s) { return (s[0] !== 'punch' || Number(o.needs_punch) || o.punched_at) && (s[0] !== 'pack' || !hasCP2() || o.stage === 'billed' || (o.packed_at && o.packed_at !== o.billed_at)); }).map(function (s) {
       var done = !!o[s[1]], extra = '', i = S.m.stages.indexOf({ punch: 'new', allocate: 'punched', pick: 'allocated', check: 'picked', bill: 'checked', pack: 'billed', dispatch: 'packed', deliver: 'dispatched' }[s[0]]);
       if (s[0] === 'allocate' && !Number(o.needs_punch) && o.stage === 'new') i = si;
@@ -1951,6 +1970,18 @@ function vOrder(v, id) {
     v.innerHTML = '<div class="card"><div class="row"><h2>' + trk(o) + h(ono(o)) + ' <a href="' + dealerHref(o) + '" style="color:inherit">' + h(o.dealer_name) + '</a></h2><span class="pills">' + pill(o) + badges(o) + '</span></div><div class="small muted">Zone ' + h(o.zone || '-') + ' • ' + h(o.area || 'area ?') + ' • ' + h(o.route || '-') + (o.beat_day ? ' • beat ' + h(o.beat_day) : '') + (o.lat !== '' ? ' • <a target="_blank" href="https://www.google.com/maps?q=' + o.lat + ',' + o.lng + '">map</a>' : '') + '</div>' + '<div class="small" style="margin-top:4px">' + slaBadge(o, true) + (can('recvtime') && o.sla && !o.sla.billed && o.stage !== 'cancelled' ? '<button class="sm" id="rte" style="margin-top:6px">⏱ Order aaya time badlein</button>' : '') + '</div>' + (o.remarks ? '<div class="small">Remark: ' + h(o.remarks) + '</div>' : '') +
       '<div class="small muted">Source: ' + h(srcOf(o)) + (o.taken_by ? ' • liya: ' + h(o.taken_by) : '') + (o.salesman ? ' • salesman: ' + h(o.salesman) : '') + (o.expected_date ? ' • expected dispatch ' + h(dmy(o.expected_date)) : '') + (o.edited_at ? ' • edited ' + tm(o.edited_at) + ' ' + h(o.edited_by) : '') + '</div>' +
       (o.stage === 'cancelled' ? '<div class="short">Cancel: ' + h(o.cancel_reason) + ' (' + tm(o.cancelled_at) + ', ' + h(o.cancelled_by) + ')</div>' : '') +
+      (o.cl_status && !isStore(o) ? (function () {
+        var ev = Number(o.cl_est_val || o.ordered_value) || 0, lim = Number(o.cl_limit) || 0;
+        var nos = (o.cl_net_os !== '' && o.cl_net_os != null) ? inr(o.cl_net_os) : '—';
+        var stTxt = o.cl_status === 'approved' ? '✅ Approved by <b>' + h(o.cl_by) + '</b> (' + tm(o.cl_at) + ')' + (o.cl_note ? ' • ' + h(o.cl_note) : '')
+          : o.cl_status === 'rejected' ? '❌ Rejected by <b>' + h(o.cl_by) + '</b> (' + tm(o.cl_at) + '): ' + h(o.cl_note || '')
+          : o.cl_status === 'no_limit' ? '⚠ No credit limit set (dealer ki last-year sale nahi hai). Pandeyji / Admin approval ke bina order aage nahi badhega.'
+          : '⚠ Above credit limit. Pandeyji / Admin approval ke bina order aage nahi badhega.';
+        var acts = (isClApprover() && clBlocked(o) && o.stage === 'new')
+          ? '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><input id="cln" placeholder="Approval note (optional) / Reject reason" style="flex:1;min-width:180px;padding:7px"><button class="primary sm" id="clapp">✔ Approve (Pandeyji / Admin)</button><button class="danger sm" id="clrej">✕ Reject</button></div>'
+          : '';
+        return '<div style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1.5px solid ' + (o.cl_status === 'approved' ? '#1e7e34;background:#edf7f0' : '#c4384b;background:#fff4f5') + '"><b>Credit Limit Check</b> ' + clBadge(o) + '<div class="small" style="margin-top:4px">Est. Order Value: <b>' + inr(ev) + '</b> • 3-Month Credit Limit: <b>' + (lim > 0 ? inr(lim) : 'Not set (₹0)') + '</b> • Dealer Net O/S: <b>' + nos + '</b></div><div class="small" style="margin-top:4px">' + stTxt + '</div>' + acts + '</div>';
+      })() : '') +
       (manEdit ? '<div class="row" style="margin-top:8px">' + (isPendingChildC(o) ? '' : '<a class="btn sm" href="#/' + (isStore(o) ? 'sq/' : '') + 'edit/' + o.id + '">✏️ Edit</a>') + (!hasOrderCancel() ? '<button class="sm danger" id="cnl">Cancel order</button>' : '') + '</div>' : '') +
       (hasOrderCancel() && canCancelRoleUi() && cancelOk(o) ? '<div class="row" style="margin-top:8px"><button class="sm danger" id="cnl">Cancel order</button></div>' : hasOrderCancel() && canCancelRoleUi() && o.invoice_no && o.stage !== 'cancelled' && o.stage !== 'dispatched' && o.stage !== 'delivered' && !isAdmin() ? '<p class="small muted" style="margin-top:8px">Invoice linked hai, sirf admin cancel kar sakta hai. Invoice unlink nahi hoga.</p>' : !hasOrderCancel() && canMergeUi() && mergeOk(o) ? '<p class="small muted" style="margin-top:8px">Cancel ke liye naya server (Code_v53) deploy karein. Delete option hat gaya hai.</p>' : '') +
       (o.stage === 'cancelled' && isAdmin() && hasOrderCancel() ? '<div class="row" style="margin-top:8px"><button class="sm primary" id="reopen">Reopen (cancel undo)</button></div>' : '') +
@@ -2021,6 +2052,8 @@ function vOrder(v, id) {
     if (isStore(o)) storePhotosCard(v, o);
     if ($('delivb')) $('delivb').onclick = function () { confirmDirectDeliver(o, function () { vOrder(v, id); }); };
     if ($('unh')) $('unh').onclick = function () { call('unhold', { id: o.id }).then(function () { toast('Unhold'); vOrder(v, id); }).catch(fail); };
+    if ($('clapp')) $('clapp').onclick = function () { var b = $('clapp'); b.disabled = true; call('creditApprove', { id: o.id, note: val('cln') }).then(function () { toast('Credit limit approved'); vOrder(v, id); }).catch(function (e) { b.disabled = false; fail(e); }); };
+    if ($('clrej')) $('clrej').onclick = function () { var r = String(val('cln') || '').trim(); if (!r) return toast('Reject reason likhein', 'err'); var b = $('clrej'); b.disabled = true; call('creditReject', { id: o.id, reason: r }).then(function () { toast('Credit limit rejected'); vOrder(v, id); }).catch(function (e) { b.disabled = false; fail(e); }); };
     if ($('delb')) $('delb').onclick = function () { call('delivery', delData([o.id])).then(function () { toast('Delivery saved'); vOrder(v, id); }).catch(fail); };
     if ($('pov')) $('pov').onclick = function () { call('overridePlan', { id: o.id, plan_delivery_date: val('pdd'), plan_van: val('pdv'), plan_mode: val('pdm') }).then(function () { toast('Plan override saved'); vOrder(v, id); }).catch(fail); };
     if ($('pcl')) $('pcl').onclick = function () { call('overridePlan', { id: o.id, clear: 1 }).then(function () { toast('Override hata, auto plan'); vOrder(v, id); }).catch(fail); };
