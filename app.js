@@ -2138,7 +2138,8 @@ var SD_LABEL = { delivered: 'Delivered', not_delivered: 'Not delivered', returne
 
 var SD_REMARK_PRESETS = ['Cheque against delivery', 'Cash against delivery', 'Return to be picked', 'Poster to be delivered'];
 
-function sdOpenRemarkSheet(orders, onDone) {
+function sdOpenRemarkSheet(orders, onDone, opts) {
+  opts = opts || {};
   var list = [].concat(orders || []); if (!list.length) return;
   var cur = list.length === 1 ? String(list[0].remark || '') : '';
   var d = sheet('<h3>📝 Delivery Remark / Special Instruction</h3>' +
@@ -2161,7 +2162,9 @@ function sdOpenRemarkSheet(orders, onDone) {
   d.querySelector('#sdRemSave').onclick = function () {
     var btn = this; btn.disabled = true;
     var rem = d.querySelector('#sdRemInp').value.trim();
-    call('sdRemark', { ids: list.map(function (o) { return o.id; }), remark: rem }).then(function () {
+    var payload = { ids: list.map(function (o) { return o.id; }), remark: rem };
+    if (opts.admin_override) payload.admin_override = 1;
+    call('sdRemark', payload).then(function () {
       d.remove(); cacheClear(); toast(rem ? 'Remark saved ✔' : 'Remark cleared'); if (onDone) onDone();
     }).catch(function (e) { btn.disabled = false; fail(e); });
   };
@@ -2184,7 +2187,21 @@ function sdMount(v, day, reload) {
     }).catch(function (e) { box.innerHTML = '<h3>Schedule delivery</h3><p class="small">' + h(e.message) + '</p>'; });
   }
   function ids() { return Object.keys(selected).filter(function (k) { return selected[k]; }).map(Number); }
-  function editable(o) { return ['cancelled', 'merged', 'dispatched', 'delivered'].indexOf(o.stage) < 0; }
+  function canOverride() { return !!(data && data.can_override_lock); }
+  function isLocked(o) { return !!(o && o.edit_locked); }
+  function editable(o) {
+    if (['cancelled', 'merged', 'dispatched', 'delivered'].indexOf(o.stage) >= 0) return false;
+    if (isLocked(o) && !canOverride()) return false;
+    return true;
+  }
+  function confirmLockOverride(list, actionLabel) {
+    var lk = (list || []).filter(isLocked);
+    if (!lk.length) return { ok: true, override: 0 };
+    if (!canOverride()) { fail(new Error((data && data.edit_cutoff_label || '12:00 pm') + ' IST ke baad yeh order lock hai. IM Delivery app se Not delivered / wapas karwayein.')); return { ok: false, override: 0 }; }
+    var lbl = (data && data.edit_cutoff_label) || '12:00 pm';
+    var ok = confirm('⚠ Admin Override (' + actionLabel + ')\n' + lk.length + ' order(s) ' + lbl + ' IST ke baad lock hain. Phir bhi change karein? (Yeh action log hoga)');
+    return { ok: ok, override: ok ? 1 : 0 };
+  }
   function remember() {
     if ($('sdDate')) {
       form.date = val('sdDate'); form.van = val('sdVan');
@@ -2254,14 +2271,14 @@ function sdMount(v, day, reload) {
       '<div style="flex:1"><div class="row" style="gap:6px;align-items:center"><div style="flex:1"><a href="#/o/' + h(o.id) + '"><b>' + h(o.dealer_name) + '</b></a> <span class="small muted">' + h(o.order_no) + (o.area ? ' • ' + h(o.area) : '') + '</span></div>' +
       (editable(o) ? '<button type="button" class="sm" data-sd-rem="' + h(o.id) + '" title="Delivery remark / special instruction" style="flex:0;padding:2px 7px;font-size:12px">📝' + (o.remark ? ' Edit' : ' Remark') + '</button>' : '') + '</div>' +
       '<div class="small muted">' + h(o.stage_label) + (o.date && o.date !== day ? ' • plan ' + h(dmy(o.date)) : '') + (o.van && !o.scheduled ? ' • ' + h(o.van) : '') + (o.delivery_mode && o.delivery_mode !== 'Vehicle' ? ' • ' + h(o.delivery_mode) : '') + '</div>' +
+      (isLocked(o) ? '<div class="small" style="background:#fef2f2;border-left:3px solid #dc2626;padding:2px 7px;margin:3px 0;border-radius:4px;color:#991b1b">🔒 ' + h((data && data.edit_cutoff_label) || '12:00 pm') + ' ke baad lock: IM Delivery se Not delivered / wapas karwayein' + (canOverride() ? ' <b>(Admin override)</b>' : '') + '</div>' : '') +
       (o.remark ? '<div class="small" style="background:#fff8e1;border-left:3px solid #d97706;padding:2px 7px;margin:3px 0;border-radius:4px;color:#78350f">📋 ' + h(o.remark) + '</div>' : '') +
       status + (o.scheduled && o.blocked && o.stage !== 'delivered' ? '<div class="small short">' + h(o.blocked) + '</div>' : '') + '</div></div>';
   }
   function render() {
     var r = data;
     var drivers = (r.drivers && r.drivers.length) ? r.drivers : (r.people || []);
-    var dps = (r.delivery_persons && r.delivery_persons.length) ? r.delivery_persons : (r.people || []);
-    var hasSeparateDp = !!(r.delivery_persons && r.delivery_persons.length);
+    var dps = r.delivery_persons || []; /* v73: IM Warehouse Users (picker/checker/packer/delivery) only */
     var allById = {};
     r.orders.concat(r.candidates, r.returned).forEach(function (o) { allById[o.id] = o; });
 
@@ -2316,9 +2333,9 @@ function sdMount(v, day, reload) {
       '<div><label>🧑‍✈️ Driver</label><select id="sdDriver"><option value="">Auto / Chunein…</option>' + drivers.map(function (p) {
         return '<option value="' + h(p.id) + '"' + (String(form.driver) === String(p.id) ? ' selected' : '') + '>' + h(p.name) + ' (' + h(p.username) + ')' + (p.vehicle ? ' • ' + h(p.vehicle) : '') + '</option>';
       }).join('') + '</select></div>' +
-      '<div><label>📦 Delivery person</label><select id="sdPerson"><option value="">Chunein…</option>' + dps.map(function (p) {
-        return '<option value="' + h(p.id) + '"' + (String(form.person) === String(p.id) ? ' selected' : '') + '>' + h(p.name) + ' (' + h(p.username) + ')' + '</option>';
-      }).join('') + '</select>' + (!hasSeparateDp ? '<div class="small muted">Tip: IM Delivery &gt; Users mein Delivery Person role add karein</div>' : '') + '</div>' +
+      '<div><label>📦 Delivery person (IM Warehouse, optional)</label><select id="sdPerson"><option value="">None / Optional…</option>' + dps.map(function (p) {
+        return '<option value="' + h(p.id) + '"' + (String(form.person) === String(p.id) ? ' selected' : '') + '>' + h(p.name) + (p.role ? ' • ' + h(p.role) : '') + '</option>';
+      }).join('') + '</select></div>' +
       '</div>' +
       '<div style="margin-top:6px"><label>📋 Delivery remark / instruction (optional, selected orders par lagega)</label>' +
       '<div class="row" style="gap:4px;flex-wrap:wrap;margin-bottom:4px">' + SD_REMARK_PRESETS.map(function (p, i) {
@@ -2377,7 +2394,9 @@ function sdMount(v, day, reload) {
       Array.prototype.forEach.call(root.querySelectorAll('[data-sd-rem]'), function (b) {
         b.onclick = function () {
           var o = allById[Number(b.getAttribute('data-sd-rem'))];
-          if (o) sdOpenRemarkSheet([o], function () { remember(); load(false); });
+          if (!o) return;
+          var ov = confirmLockOverride([o], 'Edit Remark'); if (!ov.ok) return;
+          sdOpenRemarkSheet([o], function () { remember(); load(false); }, { admin_override: ov.override });
         };
       });
     }
@@ -2428,7 +2447,8 @@ function sdMount(v, day, reload) {
       $('oxOpen').onclick = function () {
         remember();
         var list = ids().map(function (id) { return allById[id]; }).filter(Boolean);
-        oxSaveDialog(list, r.outside.modes, day >= today() ? day : today(), function (savedDay) { cacheClear(); reload(savedDay); });
+        var ov = confirmLockOverride(list, 'Outside Despatch'); if (!ov.ok) return;
+        oxSaveDialog(list, day >= today() ? day : today(), function (savedDay) { cacheClear(); reload(savedDay); }, ov.override);
       };
       oxMountPanel($('oxPanel'), r.outside, function () { cacheClear(); reload(day); });
     }
@@ -2448,19 +2468,22 @@ function sdMount(v, day, reload) {
     $('sdBulkRem').onclick = function () {
       var list = ids().map(function (id) { return allById[id]; }).filter(Boolean);
       if (!list.length) return;
-      sdOpenRemarkSheet(list, function () { remember(); load(false); });
+      var ov = confirmLockOverride(list, 'Bulk Remark'); if (!ov.ok) return;
+      sdOpenRemarkSheet(list, function () { remember(); load(false); }, { admin_override: ov.override });
     };
     $('sdSave').onclick = function () {
       remember(); var list = ids();
       if (!list.length) return fail(new Error('Orders chunein.'));
       if (!form.date || !form.van) return fail(new Error('Date aur Vehicle chunein.'));
-      if (!form.driver && !form.person) return fail(new Error('Driver ya Delivery person chunein.'));
+      if (!form.driver) return fail(new Error('Driver chunein (ya vehicle se auto-select karein).'));
+      var selOrders = list.map(function (id) { return allById[id]; }).filter(Boolean);
+      var ov = confirmLockOverride(selOrders, 'Change Schedule'); if (!ov.ok) return;
       var drv = drivers.filter(function (x) { return String(x.id) === String(form.driver); })[0];
       var per = dps.filter(function (x) { return String(x.id) === String(form.person); })[0];
       var summary = [dmy(form.date), form.van, drv ? 'Driver: ' + drv.name : '', per ? 'Delivery: ' + per.name : '', form.remark ? 'Remark: ' + form.remark : ''].filter(Boolean).join(' • ');
       if (!confirm(list.length + ' orders schedule karein?\n' + summary)) return;
       var b = this; b.disabled = true;
-      call('sdSchedule', { ids: list, date: form.date, van: form.van, driver_id: form.driver, person_id: form.person, remark: form.remark }).then(function (res) {
+      call('sdSchedule', { ids: list, date: form.date, van: form.van, driver_id: form.driver, person_id: form.person, remark: form.remark, admin_override: ov.override }).then(function (res) {
         cacheClear();
         var who = [res.driver_name, res.person_name].filter(Boolean).join(' / ');
         toast((res.scheduled + res.unchanged) + ' orders scheduled' + (who ? ' • ' + who : ''));
@@ -2470,9 +2493,11 @@ function sdMount(v, day, reload) {
     };
     $('sdClear').onclick = function () {
       var list = ids(); if (!list.length) return;
+      var selOrders = list.map(function (id) { return allById[id]; }).filter(Boolean);
+      var ov = confirmLockOverride(selOrders, 'Clear Plan'); if (!ov.ok) return;
       if (!confirm(list.length + ' orders ka delivery plan clear karein?')) return;
       var b = this; b.disabled = true;
-      call('sdUnschedule', { ids: list }).then(function () { cacheClear(); toast('Plan cleared'); reload(day); }).catch(function (e) { b.disabled = false; fail(e); });
+      call('sdUnschedule', { ids: list, admin_override: ov.override }).then(function () { cacheClear(); toast('Plan cleared'); reload(day); }).catch(function (e) { b.disabled = false; fail(e); });
     };
     Array.prototype.forEach.call(box.querySelectorAll('[data-sd-dismiss]'), function (b) {
       b.onclick = function () {
@@ -2587,7 +2612,7 @@ function oxLockDialog(d, on) {
     else { el.disabled = el.getAttribute('data-ox-was') === '1'; el.removeAttribute('data-ox-was'); }
   });
 }
-function oxSaveDialog(list, date, done) {
+function oxSaveDialog(list, date, done, adminOverride) {
   if (!list.length) return fail(new Error('Orders chunein.'));
   return call('oxBoard', { date: date || today() }, true).then(function (r) {
     var old = list.length === 1 && list[0].outside ? list[0].outside : null, modes = r.modes;
@@ -2628,6 +2653,7 @@ function oxSaveDialog(list, date, done) {
       if (m.mobile && !p.mobile) return err('Mobile number likhein.');
       var previous = list.filter(function (o) { return o.scheduled || o.outside; }).length;
       if (previous && !confirm(previous + ' order(s) ka pehle se delivery plan hai. Use outside despatch se badlein?\nPending approval aur pehle ka proof naye plan par nahi jayega.')) return;
+      if (adminOverride) p.admin_override = 1;
       oxLockDialog(d, true); $('oxErr').textContent = '';
       call('oxSave', p).then(function (res) {
         d.remove(); cacheClear(); toast((res.saved + res.unchanged) + ' orders • ' + res.mode + ' • IM Delivery mein nahi jayenge'); done(res.date);
