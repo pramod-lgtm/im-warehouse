@@ -1259,18 +1259,58 @@ function vQueue(v) {
         if (openP.length) pendHead = '<div class="card" style="border-color:var(--danger, #c0392b)"><h3>Is dealer ke leftover pending (' + openP.length + ')</h3><p class="small muted">' + (hasPendingChild() ? 'Execute pending se is dealer ka naya order banega.' : 'Pending executed se yahi order picking par jaayega.') + ' Combined baaki <b>' + pcs(dealerPend.remaining) + '</b>.</p>' + openP.map(leftoverCard).join('') + '</div>';
       }
       $('qn').textContent = f.length + (r || dq || qs || qh || qb ? ' / ' + list.length : '');
+      var canBulkCl = isClApprover() && f.some(clBlocked); /* v72: bulk credit approve */
+      var showBulkBar = canFwd || canBP || canBPu || canMD || canBulkCl;
       $('qsum').innerHTML = (bits.length ? bits.join(' · ') + ': ' : 'Sab: ') + '<b>' + f.length + '</b> orders, <b>' + pcs(tp) + '</b>' + pcSplitHtml(f, qs) +
         (canMark ? ' · <button type="button" class="sm primary" id="qmd">Mark duplicate</button> <span class="small muted">2+ orders select karke mark karein</span>' : '') +
-        (canFwd || canBP || canBPu || canMD ? '<div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px;align-items:center"><label class="chk" style="margin:0"><input type="checkbox" id="qall"> Sab dikh rahe select karein (' + f.length + ')</label>' + (canFwd || canBP || canBPu ? '<button type="button" class="sm good" id="qfwd" disabled>➡ Forward</button>' : '') + (canACP ? '<button type="button" class="sm" id="qacp">👤 Checker & Packer assign</button>' : '') + (canMD ? '<button type="button" class="sm" id="qmdl">✅ Mark Delivered</button>' : '') + '</div>' : '');
-      lazyList($('qlst'), f, function (o) { var c = card(o, canMark || canFwd || canBP || canBPu || canMD, (qs === 'packing' || (qs === 'checkpack' && o.stage === 'billed')) ? packingDeliverBtn(o) : ''); return fwdSel[o.id] ? c.replace('class="qsel" data-id="' + o.id + '"', 'class="qsel" data-id="' + o.id + '" checked') : c; }, { head: pendHead, empty: pendHead ? '' : '<div class="card center muted">' + ((r || dq || qs || qh || qb) ? 'Is filter mein koi order nahi.' : 'Abhi koi kaam nahi. Pack ho chuke orders Ready for despatch tab mein hain.') + '</div>',
+        (showBulkBar ? '<div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px;align-items:center"><label class="chk" style="margin:0"><input type="checkbox" id="qall"> Sab dikh rahe select karein (' + f.length + ')</label>' +
+          (canBulkCl ? '<button type="button" class="sm good" id="qclapp" disabled>✅ Bulk Credit Approve (0)</button>' : '') +
+          (canFwd || canBP || canBPu ? '<button type="button" class="sm good" id="qfwd" disabled>➡ Forward</button>' : '') +
+          (canACP ? '<button type="button" class="sm" id="qacp">👤 Checker & Packer assign</button>' : '') +
+          (canMD ? '<button type="button" class="sm" id="qmdl">✅ Mark Delivered</button>' : '') + '</div>' : '');
+      lazyList($('qlst'), f, function (o) { var c = card(o, canMark || showBulkBar, (qs === 'packing' || (qs === 'checkpack' && o.stage === 'billed')) ? packingDeliverBtn(o) : ''); return fwdSel[o.id] ? c.replace('class="qsel" data-id="' + o.id + '"', 'class="qsel" data-id="' + o.id + '" checked') : c; }, { head: pendHead, empty: pendHead ? '' : '<div class="card center muted">' + ((r || dq || qs || qh || qb) ? 'Is filter mein koi order nahi.' : 'Abhi koi kaam nahi. Pack ho chuke orders Ready for despatch tab mein hain.') + '</div>',
         after: function (el) { if (qs === 'packing' || qs === 'checkpack') bindDirectDeliver(el, f, function () { vQueue(v); }); } });
-      if (canFwd || canBP || canBPu) bindBulkFwd(f, function () { vQueue(v); }, canBP, canBPu);
-      if (canMD) {
-        if (!(canFwd || canBP || canBPu)) {
-          var byIdM = {}; f.forEach(function (o) { byIdM[o.id] = o; });
-          $('qlst').onchange = function (e) { var x = e.target; if (!x || !x.classList || !x.classList.contains('qsel')) return; var id = Number(x.dataset.id); if (!byIdM[id]) return; if (x.checked) fwdSel[id] = 1; else delete fwdSel[id]; };
-          $('qall').onchange = function () { var on = this.checked; f.forEach(function (o) { if (on) fwdSel[o.id] = 1; else delete fwdSel[o.id]; }); Array.prototype.forEach.call($('qlst').querySelectorAll('.qsel'), function (x) { x.checked = on; }); };
+      function paintClBtn() {
+        var b = $('qclapp'); if (!b) return;
+        var clSel = f.filter(function (o) { return fwdSel[o.id] && clBlocked(o); });
+        b.disabled = !clSel.length;
+        b.textContent = '✅ Bulk Credit Approve (' + clSel.length + ')';
+      }
+      if (canFwd || canBP || canBPu) {
+        bindBulkFwd(f, function () { vQueue(v); }, canBP, canBPu);
+        if (canBulkCl) {
+          var prevOc = $('qlst').onchange, prevAll = $('qall').onchange;
+          $('qlst').onchange = function (e) { if (prevOc) prevOc.call(this, e); paintClBtn(); };
+          $('qall').onchange = function (e) { if (prevAll) prevAll.call(this, e); paintClBtn(); };
+          paintClBtn();
         }
+      } else if (canMD || canBulkCl) {
+        var byIdM = {}; f.forEach(function (o) { byIdM[o.id] = o; });
+        $('qlst').onchange = function (e) { var x = e.target; if (!x || !x.classList || !x.classList.contains('qsel')) return; var id = Number(x.dataset.id); if (!byIdM[id]) return; if (x.checked) fwdSel[id] = 1; else delete fwdSel[id]; paintClBtn(); };
+        $('qall').onchange = function () { var on = this.checked; f.forEach(function (o) { if (on) fwdSel[o.id] = 1; else delete fwdSel[o.id]; }); Array.prototype.forEach.call($('qlst').querySelectorAll('.qsel'), function (x) { x.checked = on; }); paintClBtn(); };
+        paintClBtn();
+      }
+      if (canBulkCl && $('qclapp')) {
+        $('qclapp').onclick = function () {
+          var clSel = f.filter(function (o) { return fwdSel[o.id] && clBlocked(o); });
+          if (!clSel.length) return toast('Credit approval wale orders select karein', 'err');
+          var d = sheet('<h3>✅ Bulk Credit Limit Approve (' + clSel.length + ')</h3>' +
+            '<div class="small" style="max-height:200px;overflow:auto;margin:6px 0;border:1px solid #eee;border-radius:8px;padding:6px 8px">' +
+            clSel.map(function (o) { return '<div style="padding:3px 0;border-bottom:1px solid #f4f4f4"><b>' + h(o.dealer_name) + '</b> <span class="muted">' + h(ono(o)) + '</span>' + (o.cl_brands ? ' • ' + h(o.cl_brands) : '') + '</div>'; }).join('') +
+            '</div><label>Approval note (optional)</label><input id="bcln" placeholder="e.g. Approved by Pandeyji / payment promised">' +
+            '<div class="row" style="margin-top:10px;gap:8px"><button class="good" id="bclok">Approve ' + clSel.length + ' orders</button><button id="bclx">Cancel</button></div>');
+          d.querySelector('#bclx').onclick = function () { d.remove(); };
+          d.querySelector('#bclok').onclick = function () {
+            var btn = this; btn.disabled = true;
+            call('bulkCreditApprove', { ids: clSel.map(function (o) { return o.id; }), note: d.querySelector('#bcln').value.trim() }).then(function (res) {
+              d.remove(); cacheClear(); fwdSel = {}; fwdSel._qs = qs;
+              toast(res.approved + ' orders credit approved ✔' + (res.errors && res.errors.length ? ' (' + res.errors.length + ' skipped)' : ''));
+              vQueue(v);
+            }).catch(function (e) { btn.disabled = false; fail(e); });
+          };
+        };
+      }
+      if (canMD) {
         $('qmdl').onclick = function () { var c = f.filter(function (o) { return fwdSel[o.id]; }); if (!c.length) return toast('Order select karein', 'err'); openMgrDeliver(c, function () { fwdSel = {}; fwdSel._qs = qs; vQueue(v); }); };
       }
       if (canACP && $('qacp')) $('qacp').onclick = function () { var c = f.filter(function (o) { return fwdSel[o.id]; }); if (!c.length) return toast('Order select karein', 'err'); openAssignCP(c, function () { fwdSel = {}; fwdSel._qs = qs; vQueue(v); }); };
@@ -2096,9 +2136,43 @@ function sdMap(la, lo) {
 }
 var SD_LABEL = { delivered: 'Delivered', not_delivered: 'Not delivered', returned: 'Returned to warehouse' };
 
+var SD_REMARK_PRESETS = ['Cheque against delivery', 'Cash against delivery', 'Return to be picked', 'Poster to be delivered'];
+
+function sdOpenRemarkSheet(orders, onDone) {
+  var list = [].concat(orders || []); if (!list.length) return;
+  var cur = list.length === 1 ? String(list[0].remark || '') : '';
+  var d = sheet('<h3>📝 Delivery Remark / Special Instruction</h3>' +
+    '<p class="small muted">' + (list.length === 1 ? '<b>' + h(list[0].dealer_name) + '</b> • ' + h(list[0].order_no) : '<b>' + list.length + ' selected orders</b>') + '</p>' +
+    '<div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0">' + SD_REMARK_PRESETS.map(function (p, i) {
+      return '<button type="button" class="sm" data-rem-pick="' + i + '">+ ' + h(p) + '</button>';
+    }).join('') + '</div>' +
+    '<label>Instruction (IM Delivery app mein dikhega)</label><input id="sdRemInp" value="' + h(cur) + '" placeholder="Cheque against delivery, Cash, Return pickup, Poster…">' +
+    '<div class="row" style="margin-top:10px;gap:8px"><button class="primary" id="sdRemSave">Save remark</button><button class="sm" id="sdRemClr">Clear</button><button id="sdRemX">Cancel</button></div>');
+  Array.prototype.forEach.call(d.querySelectorAll('[data-rem-pick]'), function (b) {
+    b.onclick = function () {
+      var p = SD_REMARK_PRESETS[Number(b.getAttribute('data-rem-pick'))], inp = d.querySelector('#sdRemInp');
+      var parts = inp.value.split(/\s*[|,;]\s*/).filter(Boolean);
+      if (parts.indexOf(p) < 0) parts.push(p);
+      inp.value = parts.join(' | ');
+    };
+  });
+  d.querySelector('#sdRemClr').onclick = function () { d.querySelector('#sdRemInp').value = ''; };
+  d.querySelector('#sdRemX').onclick = function () { d.remove(); };
+  d.querySelector('#sdRemSave').onclick = function () {
+    var btn = this; btn.disabled = true;
+    var rem = d.querySelector('#sdRemInp').value.trim();
+    call('sdRemark', { ids: list.map(function (o) { return o.id; }), remark: rem }).then(function () {
+      d.remove(); cacheClear(); toast(rem ? 'Remark saved ✔' : 'Remark cleared'); if (onDone) onDone();
+    }).catch(function (e) { btn.disabled = false; fail(e); });
+  };
+}
+
 function sdMount(v, day, reload) {
   var box = $('sdbox'); if (!box) return;
-  var selected = {}, data = null, form = { date: day >= today() ? day : '', van: '', person: '' }, autoPulled = false;
+  var selected = {}, data = null, autoPulled = false;
+  var form = { date: day >= today() ? day : '', van: '', driver: '', person: '', remark: '' };
+  var ui = { tab: 'vehicle', status: 'all', q: '', sort: 'veh_asc' };
+
   function load(refresh) {
     box.innerHTML = '<p class="muted small">Delivery schedule load ho raha hai…</p>';
     return call('sdBoard', { date: day, refresh: refresh ? 1 : 0 }, true).then(function (r) {
@@ -2112,7 +2186,21 @@ function sdMount(v, day, reload) {
   function ids() { return Object.keys(selected).filter(function (k) { return selected[k]; }).map(Number); }
   function editable(o) { return ['cancelled', 'merged', 'dispatched', 'delivered'].indexOf(o.stage) < 0; }
   function remember() {
-    if ($('sdDate')) { form.date = val('sdDate'); form.van = val('sdVan'); form.person = val('sdPerson'); }
+    if ($('sdDate')) {
+      form.date = val('sdDate'); form.van = val('sdVan');
+      form.driver = val('sdDriver'); form.person = val('sdPerson');
+      form.remark = val('sdRemark');
+    }
+    if ($('sdFilterQ')) ui.q = val('sdFilterQ');
+    if ($('sdSort')) ui.sort = val('sdSort');
+  }
+  function taggedDriverFor(van, r) {
+    if (!van || !r) return '';
+    var vk = sdVeh(van);
+    var vm = (r.vehicles || []).filter(function (x) { return sdVeh(x.number) === vk && x.driver_id; })[0];
+    if (vm) return String(vm.driver_id);
+    var dm = (r.drivers || r.people || []).filter(function (p) { return p.vehicle && sdVeh(p.vehicle) === vk; })[0];
+    return dm ? String(dm.id) : '';
   }
   function pull(auto) {
     var b = $('sdPull'); if (b && b.disabled) return; if (b) b.disabled = true;
@@ -2137,46 +2225,139 @@ function sdMount(v, day, reload) {
       else if ($('sdPullErr')) $('sdPullErr').textContent = 'IM Delivery se auto update nahi hua: ' + e.message;
     });
   }
+  function rowStatusKey(o) {
+    if (o.stage === 'delivered') return 'delivered';
+    if (Number(o.return_count) > 0 || o.return_reason) return 'not_delivered';
+    if (o.stage === 'packed') return 'ready';
+    return 'other';
+  }
   function row(o) {
+    var crewBits = [];
+    if (o.driver_name) crewBits.push('Driver: ' + h(o.driver_name));
+    if (o.person_name && (!o.driver_name || String(o.person_id) !== String(o.driver_id))) crewBits.push('Delivery: ' + h(o.person_name));
+    var payBits = [];
+    if (o.dlv_payment_amount !== '' && o.dlv_payment_amount != null) payBits.push('₹' + h(o.dlv_payment_amount));
+    if (o.dlv_payment_mode) payBits.push(h(o.dlv_payment_mode));
+    if (o.dlv_cd_deducted !== '' && o.dlv_cd_deducted != null && Number(o.dlv_cd_deducted) > 0) payBits.push('CD ₹' + h(o.dlv_cd_deducted));
     var status = o.outside ?
       '<div class="small"><b>' + (o.stage === 'delivered' ? 'Delivered ' + h(tm(o.delivered_at)) : 'Outside / other despatch') + '</b> • ' + h(o.outside.ox_mode) +
         (o.outside.ox_vehicle ? ' • ' + h(o.outside.ox_vehicle) : '') + ' • ' + h(o.outside.ox_person) +
         (o.stage !== 'delivered' ? ' • ' + h(OX_STATE[o.outside.ox_state] || '') : '') + '</div>' :
       o.stage === 'delivered' ?
-      '<div class="small"><b>Delivered</b> ' + h(tm(o.delivered_at)) + (o.dlv_person ? ' • ' + h(o.dlv_person) + ' • ' + h(o.dlv_vehicle) : '') + (o.dlv_lat !== '' && o.dlv_lat != null ? ' • ' + sdMap(o.dlv_lat, o.dlv_lng) : '') + '</div>' :
-      o.scheduled ? '<div class="small"><b>Scheduled → IM Delivery</b> • ' + h(o.person_name) + ' (' + h(o.person_login) + ') • ' + h(o.van) + '</div>' :
-      '<div class="small muted">' + (o.return_reason ? '<b>Returned:</b> ' + h(o.return_reason) : 'Delivery person set nahi • IM Delivery mein nahi jayega') + '</div>';
-    return '<div class="sdRow" style="border-top:1px solid #eee;padding:7px 0;display:flex;gap:9px;align-items:flex-start" data-text="' + h([o.order_no, o.dealer_name, o.area, o.van, o.person_name].join(' ').toLowerCase()) + '">' +
+      '<div class="small"><b>Delivered</b> ' + h(tm(o.delivered_at)) + (o.dlv_driver ? ' • Driver: ' + h(o.dlv_driver) : '') + (o.dlv_person ? ' • ' + h(o.dlv_person) : '') + (o.dlv_vehicle ? ' • ' + h(o.dlv_vehicle) : '') + (o.dlv_lat !== '' && o.dlv_lat != null ? ' • ' + sdMap(o.dlv_lat, o.dlv_lng) : '') + '</div>' +
+        (payBits.length ? '<div class="small" style="color:#1e7e34">💰 Payment: ' + payBits.join(' • ') + '</div>' : '') +
+        (o.dlv_observation ? '<div class="small muted">📝 Obs: ' + h(o.dlv_observation) + '</div>' : '') :
+      o.scheduled ? '<div class="small"><b>Scheduled → IM Delivery</b> • ' + (crewBits.join(' • ') || h(o.person_name)) + ' • ' + h(o.van) + '</div>' :
+      '<div class="small muted">' + (o.return_reason ? '<b style="color:#b42318">Not delivered / Returned:</b> ' + h(o.return_reason) + (o.dlv_observation ? ' • ' + h(o.dlv_observation) : '') : 'Driver / Delivery person set nahi • IM Delivery mein nahi jayega') + '</div>';
+    return '<div class="sdRow" style="border-top:1px solid #eee;padding:7px 0;display:flex;gap:9px;align-items:flex-start" data-text="' + h([o.order_no, o.dealer_name, o.area, o.van, o.driver_name, o.person_name, o.remark].join(' ').toLowerCase()) + '">' +
       (editable(o) ? '<input type="checkbox" class="sdPick" value="' + h(o.id) + '" style="width:auto;margin-top:4px"' + (selected[o.id] ? ' checked' : '') + ' aria-label="Select order">' : '') +
-      '<div style="flex:1"><a href="#/o/' + h(o.id) + '"><b>' + h(o.dealer_name) + '</b></a> <span class="small muted">' + h(o.order_no) + (o.area ? ' • ' + h(o.area) : '') + '</span>' +
+      '<div style="flex:1"><div class="row" style="gap:6px;align-items:center"><div style="flex:1"><a href="#/o/' + h(o.id) + '"><b>' + h(o.dealer_name) + '</b></a> <span class="small muted">' + h(o.order_no) + (o.area ? ' • ' + h(o.area) : '') + '</span></div>' +
+      (editable(o) ? '<button type="button" class="sm" data-sd-rem="' + h(o.id) + '" title="Delivery remark / special instruction" style="flex:0;padding:2px 7px;font-size:12px">📝' + (o.remark ? ' Edit' : ' Remark') + '</button>' : '') + '</div>' +
       '<div class="small muted">' + h(o.stage_label) + (o.date && o.date !== day ? ' • plan ' + h(dmy(o.date)) : '') + (o.van && !o.scheduled ? ' • ' + h(o.van) : '') + (o.delivery_mode && o.delivery_mode !== 'Vehicle' ? ' • ' + h(o.delivery_mode) : '') + '</div>' +
+      (o.remark ? '<div class="small" style="background:#fff8e1;border-left:3px solid #d97706;padding:2px 7px;margin:3px 0;border-radius:4px;color:#78350f">📋 ' + h(o.remark) + '</div>' : '') +
       status + (o.scheduled && o.blocked && o.stage !== 'delivered' ? '<div class="small short">' + h(o.blocked) + '</div>' : '') + '</div></div>';
   }
   function render() {
-    var r = data, groups = {};
-    r.orders.forEach(function (o) { var k = o.van || ''; (groups[k] = groups[k] || []).push(o); });
+    var r = data;
+    var drivers = (r.drivers && r.drivers.length) ? r.drivers : (r.people || []);
+    var dps = (r.delivery_persons && r.delivery_persons.length) ? r.delivery_persons : (r.people || []);
+    var hasSeparateDp = !!(r.delivery_persons && r.delivery_persons.length);
+    var allById = {};
+    r.orders.concat(r.candidates, r.returned).forEach(function (o) { allById[o.id] = o; });
+
+    // Combine day orders + returned when filtering Not delivered, otherwise day orders
+    var pool = ui.status === 'not_delivered' ? r.returned.concat(r.orders.filter(function (o) { return rowStatusKey(o) === 'not_delivered'; })) : r.orders.slice();
+    var q = (ui.q || '').toLowerCase();
+    var filtered = pool.filter(function (o) {
+      if (ui.status === 'ready' && o.stage !== 'packed') return false;
+      if (ui.status === 'scheduled' && !o.scheduled) return false;
+      if (ui.status === 'delivered' && o.stage !== 'delivered') return false;
+      if (ui.status === 'not_delivered' && rowStatusKey(o) !== 'not_delivered') return false;
+      if (q && [o.order_no, o.dealer_name, o.area, o.van, o.driver_name, o.person_name, o.remark].join(' ').toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+
+    // Sort items inside groups
+    function sortList(arr) {
+      return arr.slice().sort(function (a, b) {
+        if (ui.sort === 'dealer_asc') return String(a.dealer_name || '').localeCompare(String(b.dealer_name || ''));
+        if (ui.sort === 'status') return String(a.stage || '').localeCompare(String(b.stage || '')) || String(a.dealer_name || '').localeCompare(String(b.dealer_name || ''));
+        if (ui.sort === 'veh_desc') return String(b.van || '').localeCompare(String(a.van || '')) || String(a.dealer_name || '').localeCompare(String(b.dealer_name || ''));
+        return String(a.van || '~').localeCompare(String(b.van || '~')) || String(a.dealer_name || '').localeCompare(String(b.dealer_name || ''));
+      });
+    }
+
+    var groups = {};
+    sortList(filtered).forEach(function (o) {
+      var k = ui.tab === 'driver' ? (o.driver_name ? '🧑‍✈️ ' + o.driver_name + (o.van ? ' (' + o.van + ')' : '') : 'Driver not set')
+        : ui.tab === 'person' ? (o.person_name ? '📦 ' + o.person_name : 'Delivery person not set')
+        : (o.van || '');
+      (groups[k] = groups[k] || []).push(o);
+    });
+    var groupKeys = Object.keys(groups).sort(function (a, b) {
+      return ui.sort === 'veh_desc' ? b.localeCompare(a) : a.localeCompare(b);
+    });
+
     var scheduled = r.orders.filter(function (o) { return o.scheduled; }).length;
-    var html = '<style>#sdbox .row>h3{flex:1 1 100%}#sdbox .row>button.sm{flex:0 1 auto}#sdbox input[type=date],#sdbox select{max-width:100%;box-sizing:border-box}</style>' + '<div class="row"><h3 style="flex:1">Schedule delivery • ' + h(dmy(day)) + '</h3><button class="sm" id="sdPull">↻ IM Delivery se update lein</button></div>' +
-      '<p class="small muted">Sirf yahan schedule kiye hue orders, jin par delivery person hai, IM Delivery mein jayenge. ' + scheduled + ' / ' + r.orders.length + ' scheduled. <span id="sdLast">' + (r.last_pull ? 'Last update: ' + h(tm(r.last_pull)) + ' IST' : '') + '</span></p>' +
+    var cntReady = r.orders.filter(function (o) { return o.stage === 'packed'; }).length;
+    var cntDeliv = r.orders.filter(function (o) { return o.stage === 'delivered'; }).length;
+    var cntNotDel = r.returned.length + r.orders.filter(function (o) { return rowStatusKey(o) === 'not_delivered'; }).length;
+
+    var html = '<style>#sdbox .row>h3{flex:1 1 100%}#sdbox .row>button.sm{flex:0 1 auto}#sdbox input[type=date],#sdbox select{max-width:100%;box-sizing:border-box}</style>' +
+      '<div class="row"><h3 style="flex:1">Schedule delivery • ' + h(dmy(day)) + '</h3><button class="sm" id="sdPull">↻ IM Delivery se update lein</button></div>' +
+      '<p class="small muted">Vehicle chunne par tagged Driver auto-select hoga; saath mein Delivery person chunein. ' + scheduled + ' / ' + r.orders.length + ' scheduled. <span id="sdLast">' + (r.last_pull ? 'Last update: ' + h(tm(r.last_pull)) + ' IST' : '') + '</span></p>' +
       '<p class="small short" id="sdPullErr"></p>' +
-      '<div class="grid2"><div><label>Delivery date</label><input type="date" id="sdDate" min="' + h(r.today) + '" value="' + h(form.date) + '"></div>' +
-      '<div><label>Delivery person / driver</label><select id="sdPerson"><option value="">Chunein…</option>' + r.people.map(function (p) {
-        return '<option value="' + h(p.id) + '"' + (String(form.person) === String(p.id) ? ' selected' : '') + '>' + h(p.name) + ' (' + h(p.username) + ')' + (p.vehicle ? ' • ' + h(p.vehicle) : '') + '</option>';
+      '<div class="grid2">' +
+      '<div><label>Delivery date</label><input type="date" id="sdDate" min="' + h(r.today) + '" value="' + h(form.date) + '"></div>' +
+      '<div><label>Vehicle (auto-picks Driver)</label><select id="sdVan"><option value="">Chunein…</option>' + r.vans.map(function (x) {
+        var tid = taggedDriverFor(x, r), td = drivers.filter(function (p) { return String(p.id) === tid; })[0];
+        return '<option value="' + h(x) + '"' + (form.van === x ? ' selected' : '') + '>' + h(x) + (td ? ' • ' + h(td.name) : '') + '</option>';
       }).join('') + '</select></div>' +
-      '<div><label>Vehicle</label><select id="sdVan"><option value="">Chunein…</option>' + r.vans.map(function (x) { return '<option value="' + h(x) + '"' + (form.van === x ? ' selected' : '') + '>' + h(x) + '</option>'; }).join('') + '</select></div></div>' +
-      (r.people_note ? '<p class="small short">Driver list: ' + h(r.people_note) + (r.people.length ? ' (saved list dikh rahi hai)' : '') + ' <button class="sm" id="sdPeople">Retry</button></p>' : '') +
-      '<div class="row" style="margin:8px 0;flex-wrap:wrap;gap:8px"><button class="primary" id="sdSave">Schedule selected (0)</button><button class="warn" id="sdClear">Clear selected plan</button>' +
+      '<div><label>🧑‍✈️ Driver</label><select id="sdDriver"><option value="">Auto / Chunein…</option>' + drivers.map(function (p) {
+        return '<option value="' + h(p.id) + '"' + (String(form.driver) === String(p.id) ? ' selected' : '') + '>' + h(p.name) + ' (' + h(p.username) + ')' + (p.vehicle ? ' • ' + h(p.vehicle) : '') + '</option>';
+      }).join('') + '</select></div>' +
+      '<div><label>📦 Delivery person</label><select id="sdPerson"><option value="">Chunein…</option>' + dps.map(function (p) {
+        return '<option value="' + h(p.id) + '"' + (String(form.person) === String(p.id) ? ' selected' : '') + '>' + h(p.name) + ' (' + h(p.username) + ')' + '</option>';
+      }).join('') + '</select>' + (!hasSeparateDp ? '<div class="small muted">Tip: IM Delivery &gt; Users mein Delivery Person role add karein</div>' : '') + '</div>' +
+      '</div>' +
+      '<div style="margin-top:6px"><label>📋 Delivery remark / instruction (optional, selected orders par lagega)</label>' +
+      '<div class="row" style="gap:4px;flex-wrap:wrap;margin-bottom:4px">' + SD_REMARK_PRESETS.map(function (p, i) {
+        return '<button type="button" class="sm" data-sd-preset="' + i + '" style="font-size:11px;padding:2px 6px">+ ' + h(p) + '</button>';
+      }).join('') + '</div>' +
+      '<input id="sdRemark" value="' + h(form.remark) + '" placeholder="e.g. Cheque against delivery, Cash against delivery, Return to be picked, Poster…"></div>' +
+      (r.people_note ? '<p class="small short">Driver / Delivery list: ' + h(r.people_note) + (r.people.length ? ' (saved list dikh rahi hai)' : '') + ' <button class="sm" id="sdPeople">Retry</button></p>' : '') +
+      '<div class="row" style="margin:8px 0;flex-wrap:wrap;gap:8px"><button class="primary" id="sdSave">Schedule selected (0)</button><button class="sm" id="sdBulkRem" disabled>📝 Save remark (0)</button><button class="warn" id="sdClear">Clear selected plan</button>' +
       (r.outside ? '<button class="sm" id="oxOpen" disabled>Outside / other despatch (0)</button>' : '') + '</div>';
+
+    // Two-tab view switcher (Vehicle / Driver / Delivery person) + Status filter + Search + Sort
+    html += '<div style="border-top:1px solid #eee;padding-top:8px;margin-top:6px">' +
+      '<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">' +
+      [['vehicle', '🚐 Vehicle-wise'], ['driver', '🧑‍✈️ Driver tab'], ['person', '📦 Delivery person tab']].map(function (t) {
+        return '<button type="button" class="sm' + (ui.tab === t[0] ? ' primary' : '') + '" data-sd-tab="' + t[0] + '">' + t[1] + '</button>';
+      }).join('') +
+      '</div>' +
+      '<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">' +
+      [['all', 'All (' + r.orders.length + ')'], ['ready', 'Ready for despatch (' + cntReady + ')'], ['scheduled', 'Scheduled (' + scheduled + ')'], ['delivered', 'Delivered (' + cntDeliv + ')'], ['not_delivered', 'Not delivered (' + cntNotDel + ')']].map(function (st) {
+        return '<button type="button" class="sm' + (ui.status === st[0] ? ' primary' : '') + '" data-sd-st="' + st[0] + '">' + st[1] + '</button>';
+      }).join('') +
+      '</div>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">' +
+      '<input id="sdFilterQ" value="' + h(ui.q) + '" placeholder="Dealer / order / area / remark search" style="flex:1;min-width:160px">' +
+      '<select id="sdSort" style="flex:0;min-width:140px"><option value="veh_asc"' + (ui.sort === 'veh_asc' ? ' selected' : '') + '>Sort: Vehicle A-Z</option><option value="veh_desc"' + (ui.sort === 'veh_desc' ? ' selected' : '') + '>Sort: Vehicle Z-A</option><option value="dealer_asc"' + (ui.sort === 'dealer_asc' ? ' selected' : '') + '>Sort: Dealer A-Z</option><option value="status"' + (ui.sort === 'status' ? ' selected' : '') + '>Sort: Status</option></select>' +
+      '</div></div>';
+
     if (r.problems.length) html += '<details open style="margin:8px 0"><summary><b>Delivery updates needing review (' + r.problems.length + ')</b></summary>' + r.problems.map(function (p) {
       return '<div class="small" style="padding:5px 0"><a href="#/o/' + h(p.order_id) + '">' + h(p.order_no || p.order_id) + '</a> • ' + h(SD_LABEL[p.status] || p.status) + ' • ' + h(p.person_name) + ' • ' + h(p.result_note) +
         ' <button class="sm" data-sd-dismiss="' + h(p.id) + '">Mark reviewed</button></div>';
     }).join('') + '</details>';
-    if (r.returned.length) html += '<details open style="margin:8px 0"><summary><b>Wapas aaye orders • Ready for despatch (' + r.returned.length + ')</b></summary>' + r.returned.map(row).join('') + '</details>';
-        html += Object.keys(groups).sort().map(function (k, i) {
+    if (r.returned.length && ui.status !== 'not_delivered') html += '<details open style="margin:8px 0"><summary><b>Wapas aaye orders • Ready for despatch (' + r.returned.length + ')</b></summary>' + r.returned.map(row).join('') + '</details>';
+
+    html += groupKeys.map(function (k) {
       var g = groups[k];
-      return '<div style="margin-top:8px"><div class="row"><b style="flex:1">🚐 ' + h(k || 'Vehicle not set') + ' (' + g.length + ')</b><button class="sm" data-sd-group="' + h(k) + '">Select all</button></div>' + g.map(row).join('') + '</div>';
+      var lbl = ui.tab === 'vehicle' ? ('🚐 ' + h(k || 'Vehicle not set')) : h(k);
+      return '<div style="margin-top:8px"><div class="row"><b style="flex:1">' + lbl + ' (' + g.length + ')</b><button class="sm" data-sd-group="' + h(k) + '">Select all</button></div>' + g.map(row).join('') + '</div>';
     }).join('');
-    if (!r.orders.length) html += '<p class="muted small">Is din koi order plan nahi hai.</p>';
+    if (!filtered.length) html += '<p class="muted small">Is filter mein koi order nahi hai.</p>';
     html += '<details style="margin-top:8px"><summary><b>Other Ready for despatch orders (' + r.candidates_total + ')</b></summary>' +
       '<input id="sdSearch" placeholder="Dealer / order / area search" style="margin:6px 0"><div id="sdCandidates"></div></details>';
     if (r.outside) html += '<div id="oxPanel"></div>';
@@ -2186,66 +2367,105 @@ function sdMount(v, day, reload) {
       var n = ids().length;
       $('sdSave').textContent = 'Schedule selected (' + n + ')';
       $('sdSave').disabled = !n; $('sdClear').disabled = !n;
+      if ($('sdBulkRem')) { $('sdBulkRem').disabled = !n; $('sdBulkRem').textContent = '📝 Save remark (' + n + ')'; }
       if ($('oxOpen')) { $('oxOpen').disabled = !n; $('oxOpen').textContent = 'Outside / other despatch (' + n + ')'; }
     }
     function bindRows(root) {
       Array.prototype.forEach.call(root.querySelectorAll('.sdPick'), function (c) {
         c.onchange = function () { selected[c.value] = c.checked; count(); };
       });
+      Array.prototype.forEach.call(root.querySelectorAll('[data-sd-rem]'), function (b) {
+        b.onclick = function () {
+          var o = allById[Number(b.getAttribute('data-sd-rem'))];
+          if (o) sdOpenRemarkSheet([o], function () { remember(); load(false); });
+        };
+      });
     }
     function candidates() {
-      var q = val('sdSearch').toLowerCase();
-      var list = r.candidates.filter(function (o) { return !q || [o.order_no, o.dealer_name, o.area, o.van].join(' ').toLowerCase().indexOf(q) >= 0; });
+      var q2 = val('sdSearch').toLowerCase();
+      var list = r.candidates.filter(function (o) { return !q2 || [o.order_no, o.dealer_name, o.area, o.van, o.remark].join(' ').toLowerCase().indexOf(q2) >= 0; });
       $('sdCandidates').innerHTML = list.slice(0, 100).map(row).join('') + (list.length > 100 ? '<p class="small muted">Pehle 100 dikh rahe hain. Search karein.</p>' : '');
       bindRows($('sdCandidates'));
     }
     bindRows(box); candidates(); count();
-    if (r.outside) {
-      $('oxOpen').onclick = function () {
-        remember();
-        var all = {};
-        r.orders.concat(r.candidates, r.returned).forEach(function (o) { all[o.id] = o; });
-        var list = ids().map(function (id) { return all[id]; }).filter(Boolean);
-        // Kal delivery defaults to tomorrow; outside despatch offers the selected planning date, defaulting to today when viewing today.
-        oxSaveDialog(list, form.date || r.today, function (savedDate) { reload(savedDate); }).catch(fail);
-      };
-      oxMountPanel($('oxPanel'), r.outside, function () { cacheClear(); reload(day); });
-    }
-    $('sdSearch').oninput = candidates;
-    $('sdPerson').onchange = function () {
-      var p = r.people.filter(function (x) { return String(x.id) === String(val('sdPerson')); })[0];
-      if (p && p.vehicle) {
-        var match = r.vans.filter(function (x) { return sdVeh(x) === sdVeh(p.vehicle); })[0];
+
+    // Vehicle change auto-picks tagged Driver!
+    $('sdVan').onchange = function () {
+      var tid = taggedDriverFor(this.value, r);
+      if (tid && $('sdDriver')) $('sdDriver').value = tid;
+      remember();
+    };
+    $('sdDriver').onchange = function () {
+      var drv = drivers.filter(function (x) { return String(x.id) === String(val('sdDriver')); })[0];
+      if (drv && drv.vehicle && !val('sdVan')) {
+        var match = r.vans.filter(function (vn) { return sdVeh(vn) === sdVeh(drv.vehicle); })[0];
         if (match) $('sdVan').value = match;
       }
       remember();
     };
+    Array.prototype.forEach.call(box.querySelectorAll('[data-sd-preset]'), function (b) {
+      b.onclick = function () {
+        var p = SD_REMARK_PRESETS[Number(b.getAttribute('data-sd-preset'))], inp = $('sdRemark');
+        var parts = inp.value.split(/\s*[|,;]\s*/).filter(Boolean);
+        if (parts.indexOf(p) < 0) parts.push(p);
+        inp.value = parts.join(' | ');
+        remember();
+      };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-sd-tab]'), function (b) {
+      b.onclick = function () { remember(); ui.tab = b.getAttribute('data-sd-tab'); render(); };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-sd-st]'), function (b) {
+      b.onclick = function () { remember(); ui.status = b.getAttribute('data-sd-st'); render(); };
+    });
+    $('sdFilterQ').oninput = debounce(function () { remember(); render(); }, 180);
+    $('sdSort').onchange = function () { remember(); render(); };
+    $('sdSearch').oninput = debounce(candidates, 150);
     $('sdPull').onclick = function () { pull(false); };
     if ($('sdPeople')) $('sdPeople').onclick = function () { remember(); load(true); };
+
+    if (r.outside) {
+      $('oxOpen').onclick = function () {
+        remember();
+        var list = ids().map(function (id) { return allById[id]; }).filter(Boolean);
+        oxSaveDialog(list, r.outside.modes, day >= today() ? day : today(), function (savedDay) { cacheClear(); reload(savedDay); });
+      };
+      oxMountPanel($('oxPanel'), r.outside, function () { cacheClear(); reload(day); });
+    }
     Array.prototype.forEach.call(box.querySelectorAll('[data-sd-group]'), function (b) {
       b.onclick = function () {
-        var k = b.getAttribute('data-sd-group'), list = groups[k].filter(editable), allOn = list.every(function (o) { return selected[o.id]; });
+        var k = b.getAttribute('data-sd-group'), list = (groups[k] || []).filter(editable), allOn = list.every(function (o) { return selected[o.id]; });
         list.forEach(function (o) { selected[o.id] = !allOn; });
         Array.prototype.forEach.call(box.querySelectorAll('.sdPick'), function (c) { c.checked = !!selected[c.value]; });
-        if (!allOn && k && r.vans.indexOf(k) >= 0) {
+        if (!allOn && ui.tab === 'vehicle' && k && r.vans.indexOf(k) >= 0) {
           $('sdVan').value = k;
-          if (!val('sdPerson')) {
-            var drivers = r.people.filter(function (p) { return p.vehicle && sdVeh(p.vehicle) === sdVeh(k); });
-            if (drivers.length === 1) $('sdPerson').value = drivers[0].id;
-          }
+          var tid = taggedDriverFor(k, r);
+          if (tid && $('sdDriver')) $('sdDriver').value = tid;
         }
         remember(); count();
       };
     });
+    $('sdBulkRem').onclick = function () {
+      var list = ids().map(function (id) { return allById[id]; }).filter(Boolean);
+      if (!list.length) return;
+      sdOpenRemarkSheet(list, function () { remember(); load(false); });
+    };
     $('sdSave').onclick = function () {
       remember(); var list = ids();
       if (!list.length) return fail(new Error('Orders chunein.'));
-      if (!form.date || !form.van || !form.person) return fail(new Error('Date, vehicle aur delivery person chunein.'));
-      var p = r.people.filter(function (x) { return String(x.id) === String(form.person); })[0];
-      if (!confirm(list.length + ' orders schedule karein?\n' + dmy(form.date) + ' • ' + form.van + ' • ' + (p ? p.name : ''))) return;
+      if (!form.date || !form.van) return fail(new Error('Date aur Vehicle chunein.'));
+      if (!form.driver && !form.person) return fail(new Error('Driver ya Delivery person chunein.'));
+      var drv = drivers.filter(function (x) { return String(x.id) === String(form.driver); })[0];
+      var per = dps.filter(function (x) { return String(x.id) === String(form.person); })[0];
+      var summary = [dmy(form.date), form.van, drv ? 'Driver: ' + drv.name : '', per ? 'Delivery: ' + per.name : '', form.remark ? 'Remark: ' + form.remark : ''].filter(Boolean).join(' • ');
+      if (!confirm(list.length + ' orders schedule karein?\n' + summary)) return;
       var b = this; b.disabled = true;
-      call('sdSchedule', { ids: list, date: form.date, van: form.van, person_id: form.person }).then(function (res) {
-        cacheClear(); toast((res.scheduled + res.unchanged) + ' orders scheduled • ' + res.person_name); reload(form.date);
+      call('sdSchedule', { ids: list, date: form.date, van: form.van, driver_id: form.driver, person_id: form.person, remark: form.remark }).then(function (res) {
+        cacheClear();
+        var who = [res.driver_name, res.person_name].filter(Boolean).join(' / ');
+        toast((res.scheduled + res.unchanged) + ' orders scheduled' + (who ? ' • ' + who : ''));
+        form.remark = '';
+        reload(form.date);
       }).catch(function (e) { b.disabled = false; fail(e); });
     };
     $('sdClear').onclick = function () {
@@ -2668,10 +2888,19 @@ function sdOrderCard(o) {
   if (!o) return '';
   var out = '';
   out += oxOrderCard(o);
-  if (o.plan_schedule_id) out += '<div class="small">Delivery person: <b>' + h(o.plan_person_name) + '</b> (' + h(o.plan_person_login) + ') • scheduled for IM Delivery</div>';
-  if (o.dlv_person && !o.ox_id) out += '<div class="small"><b>IM Delivery:</b> ' + h(tm(o.delivered_at)) + ' IST • ' + h(o.dlv_person) + ' • ' + h(o.dlv_vehicle) + ' • GPS ' + sdMap(o.dlv_lat, o.dlv_lng) +
-    (o.dlv_gps_acc !== '' && o.dlv_gps_acc != null ? ' (±' + h(o.dlv_gps_acc) + ' m)' : '') + (o.dlv_receiver ? ' • Receiver: ' + h(o.dlv_receiver) : '') + '</div>';
-  if (Number(o.dlv_return_count)) out += '<div class="small short">Returned attempts: ' + h(o.dlv_return_count) + ' • ' + h(tm(o.dlv_return_at)) + ' • ' + h(o.dlv_return_reason) + '</div>';
+  if (o.plan_schedule_id) out += '<div class="small">' + (o.plan_driver_name ? 'Driver: <b>' + h(o.plan_driver_name) + '</b> • ' : '') + 'Delivery person: <b>' + h(o.plan_person_name) + '</b> (' + h(o.plan_person_login) + ') • scheduled for IM Delivery</div>';
+  if (o.plan_remark) out += '<div class="small" style="background:#fff8e1;border-left:3px solid #d97706;padding:2px 7px;margin:3px 0;border-radius:4px;color:#78350f">📋 Delivery instruction: ' + h(o.plan_remark) + '</div>';
+  if ((o.dlv_person || o.dlv_driver) && !o.ox_id) {
+    var pb = [];
+    if (o.dlv_payment_amount !== '' && o.dlv_payment_amount != null) pb.push('₹' + h(o.dlv_payment_amount));
+    if (o.dlv_payment_mode) pb.push(h(o.dlv_payment_mode));
+    if (o.dlv_cd_deducted !== '' && o.dlv_cd_deducted != null && Number(o.dlv_cd_deducted) > 0) pb.push('CD ₹' + h(o.dlv_cd_deducted));
+    out += '<div class="small"><b>IM Delivery:</b> ' + h(tm(o.delivered_at)) + ' IST' + (o.dlv_driver ? ' • Driver: ' + h(o.dlv_driver) : '') + (o.dlv_person ? ' • ' + h(o.dlv_person) : '') + (o.dlv_vehicle ? ' • ' + h(o.dlv_vehicle) : '') + ' • GPS ' + sdMap(o.dlv_lat, o.dlv_lng) +
+      (o.dlv_gps_acc !== '' && o.dlv_gps_acc != null ? ' (±' + h(o.dlv_gps_acc) + ' m)' : '') + (o.dlv_receiver ? ' • Receiver: ' + h(o.dlv_receiver) : '') + '</div>';
+    if (pb.length) out += '<div class="small" style="color:#1e7e34">💰 Payment: ' + pb.join(' • ') + '</div>';
+    if (o.dlv_observation) out += '<div class="small muted">📝 Observation: ' + h(o.dlv_observation) + '</div>';
+  }
+  if (Number(o.dlv_return_count)) out += '<div class="small short">Returned attempts: ' + h(o.dlv_return_count) + ' • ' + h(tm(o.dlv_return_at)) + ' • ' + h(o.dlv_return_reason) + (o.dlv_observation ? ' • Obs: ' + h(o.dlv_observation) : '') + '</div>';
   if ((can('delivery') || (feat('outside_despatch') && oxIsApprover())) && feat('scheduled_delivery')) out += (out || o.stage === 'packed' || o.stage === 'dispatched' || o.stage === 'delivered' ?
     '<details data-sd-order="' + h(o.id) + '"><summary class="small">Order to delivery history</summary><div class="sdHist small muted">Loading…</div></details>' : '');
   return out;
@@ -2697,7 +2926,10 @@ document.addEventListener('toggle', function (e) {
       return '<div style="border-top:1px solid #eee;padding:6px 0"><b>' + h(SD_LABEL[x.status] || x.status) + '</b> • ' + h(tm(x.event_at)) + ' IST' +
         '<div>Order ' + h(x.order_no) + (x.invoice_no ? ' • Invoice ' + h(x.invoice_no) : '') + ' • ' + h(x.dealer_name) + '</div>' +
         '<div>Scheduled ' + h(dmy(x.scheduled_date)) + ' • ' + h(x.vehicle) + ' • ' + h(x.person_name) + ' (' + h(x.person_login) + ')</div>' +
-        '<div>GPS ' + sdMap(x.gps_lat, x.gps_lng) + (x.receiver ? ' • Receiver ' + h(x.receiver) : '') + (x.reason ? ' • ' + h(x.reason) : '') + '</div>' +
+        '<div>GPS ' + sdMap(x.gps_lat, x.gps_lng) + (x.driver_name ? ' • Driver ' + h(x.driver_name) : '') + (x.receiver ? ' • Receiver ' + h(x.receiver) : '') + (x.reason ? ' • ' + h(x.reason) : '') + '</div>' +
+        (x.remark ? '<div>📋 Instruction: ' + h(x.remark) + '</div>' : '') +
+        ((x.payment_amount !== '' && x.payment_amount != null) || x.payment_mode || (x.cd_deducted !== '' && x.cd_deducted != null) ? '<div>💰 Payment: ' + (x.payment_amount !== '' && x.payment_amount != null ? '₹' + h(x.payment_amount) : '-') + (x.payment_mode ? ' • ' + h(x.payment_mode) : '') + (x.cd_deducted !== '' && x.cd_deducted != null && Number(x.cd_deducted) > 0 ? ' • CD ₹' + h(x.cd_deducted) : '') + '</div>' : '') +
+        (x.observation ? '<div>📝 Observation: ' + h(x.observation) + '</div>' : '') +
         (x.result !== 'applied' ? '<div class="short">' + h(x.result) + ': ' + h(x.result_note) + '</div>' : '') + '</div>';
     }).join('');
   }).catch(function (err) { box.textContent = err.message; });
