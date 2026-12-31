@@ -467,15 +467,23 @@ function parseHoldPaste(t) {
 }
 function vHoldList(v) {
   Promise.all([call('holdList'), call('orders', { all: 1 })]).then(function (rs) {
-    var hl = rs[0], open = rs[1].filter(function (o) { return o.stage !== 'cancelled' && o.stage !== 'dispatched' && !o.invoice_no && S.m.stages.indexOf(o.stage) < S.m.stages.indexOf('billed'); }), match = [];
+    var hl = rs[0], allOrders = rs[1] || [], open = allOrders.filter(function (o) { return o.stage !== 'cancelled' && o.stage !== 'dispatched' && !o.invoice_no && S.m.stages.indexOf(o.stage) < S.m.stages.indexOf('billed'); }), match = [];
+    var clOrders = allOrders.filter(function (o) { return o.stage !== 'cancelled' && o.stage !== 'merged' && o.stage !== 'dispatched' && o.stage !== 'delivered' && clBlocked(o); });
+    var curTab = vHoldList._tab || 'hold', canClApp = isClApprover();
     var mg = hl.merge || {}, mergeAt = mg.at ? ftm(mg.at) : 'abhi pull nahi hua';
-    v.innerHTML = '<div class="row"><h2>Hold dealers list</h2><button class="sm good" id="hx" style="flex:0;white-space:nowrap">⬇️ HOLD orders Excel</button></div><p class="small muted">Is list ke dealers ke naye orders apne aap HOLD ho jaate hain, jab tak agli list import na ho. List date: <b>' + h(hl.list_date || '-') + '</b> • ' + hl.entries.length + ' dealers' +
+    v.innerHTML = '<div class="row" style="gap:6px;margin-bottom:10px;flex-wrap:wrap">' +
+      '<button type="button" class="sm' + (curTab === 'hold' ? ' primary' : '') + '" data-hl-tab="hold">⛔ Hold dealers list (' + (hl.entries || []).length + ')</button>' +
+      '<button type="button" class="sm' + (curTab === 'credit' ? ' primary' : '') + '" data-hl-tab="credit">💳 Credit approval (' + clOrders.length + ')</button>' +
+      '</div>' +
+      '<div id="hlTabHold"' + (curTab === 'hold' ? '' : ' class="hidden"') + '>' +
+      '<div class="row"><h2>Hold dealers list</h2><button class="sm good" id="hx" style="flex:0;white-space:nowrap">⬇️ HOLD orders Excel</button></div><p class="small muted">Is list ke dealers ke naye orders apne aap HOLD ho jaate hain, jab tak agli list import na ho. List date: <b>' + h(hl.list_date || '-') + '</b> • ' + hl.entries.length + ' dealers' +
       ' • Merge groups (Sales Tracker): <b>' + h(mergeAt) + '</b> <button type="button" class="sm" id="hmr">Refresh merge groups</button>' + (mg.multi ? ' • <span class="short">' + mg.multi + ' dealers ke doosre naam hain</span>' : '') + '</p>' +
       '<div class="card">' + (hl.entries.length ? table(hl.entries, [['dealer_name', 'Dealer', function (x, r) { return holdDealerCell(r); }], ['why', 'Reason'], ['brand', 'Brand'], ['os', 'OS', inr], ['created_by', 'Kisne'], ['id', '', function (x) { return '<button class="sm good" data-ud="' + x + '">Dealer UNHOLD</button> <button class="sm warn" data-rm="' + x + '">Hatao</button>'; }]]) : '<span class="muted">List khali hai.</span>') + '</div>' +
       holdGroupReviewHtml(hl.entries, open) +
       '<details class="card"><summary><b>+ Ek dealer jodein</b></summary><datalist id="dl_hd">' + hl.dealers.map(function (d) { return '<option value="' + h(d.name) + '">'; }).join('') + '</datalist><label>Dealer</label><input id="ad" list="dl_hd" placeholder="Naam search karein"><div class="grid2"><div><label>Reason</label><input id="aw" placeholder="CHEQUE BOUNCE / >100d"></div><div><label>Brand</label><input id="ab" placeholder="TRYLO / C9 / BOTH"></div></div><label>OS (Rs)</label><input id="ao" inputmode="numeric"><button class="primary" id="aa" style="margin-top:8px">Jodein + open orders hold karein</button></details>' +
       '<details class="card"><summary><b>Nayi list import (purani list replace hogi)</b></summary><p class="small muted">Excel se paste karein: Dealer | Reason | Brand | OS (har line ek dealer). Tab, | ya comma — sab chalega; OS 1,20,127 jaisa bhi theek hai.</p><label>List date</label><input id="ld" placeholder="24-Oct" value="' + h(hl.list_date) + '"><textarea id="lp" rows="6" style="width:100%"></textarea><button id="lm" style="margin-top:6px">Match karein</button><div id="lr"></div></details>' +
-      '<div class="card"><h3>Open orders – select karke hold / unhold</h3><input id="oq" placeholder="Dealer / tracking no"><div class="row" style="margin-top:6px"><select id="br">' + S.m.hold_reasons.map(function (x) { return '<option>' + h(x) + '</option>'; }).join('') + '</select><input id="bn" placeholder="Note"></div><div class="row" style="margin-top:6px"><input id="udn" list="dl_hd" placeholder="Dealer naam (list ke bahar wala bhi)"><button class="good" id="udb" style="flex:0;white-space:nowrap">Dealer ke sab orders UNHOLD</button></div><div class="row" style="margin-top:6px"><button class="danger" id="bh">Selected HOLD karein</button><button class="warn" id="bu">Selected UNHOLD karein</button></div><label class="chk"><input type="checkbox" id="oall"> Sab dikh rahe select karein</label><div id="ol"></div></div>';
+      '<div class="card"><h3>Open orders – select karke hold / unhold</h3><input id="oq" placeholder="Dealer / tracking no"><div class="row" style="margin-top:6px"><select id="br">' + S.m.hold_reasons.map(function (x) { return '<option>' + h(x) + '</option>'; }).join('') + '</select><input id="bn" placeholder="Note"></div><div class="row" style="margin-top:6px"><input id="udn" list="dl_hd" placeholder="Dealer naam (list ke bahar wala bhi)"><button class="good" id="udb" style="flex:0;white-space:nowrap">Dealer ke sab orders UNHOLD</button></div><div class="row" style="margin-top:6px"><button class="danger" id="bh">Selected HOLD karein</button><button class="warn" id="bu">Selected UNHOLD karein</button></div><label class="chk"><input type="checkbox" id="oall"> Sab dikh rahe select karein</label><div id="ol"></div></div></div>' +
+      '<div id="hlTabCredit"' + (curTab === 'credit' ? '' : ' class="hidden"') + '></div>';
     function drawOrders() {
       var q = (val('oq') || '').toUpperCase(), f = open.filter(function (o) { return !q || (o.dealer_name + ' ' + (o.track_no || '')).toUpperCase().indexOf(q) >= 0; });
       $('ol').innerHTML = f.map(function (o) { return '<label class="chk"><input type="checkbox" data-o="' + o.id + '"> <a href="#/o/' + o.id + '">' + h(o.track_no || '#' + o.id) + '</a> ' + h(o.dealer_name) + ' <span class="small muted">' + h(stageLbl(o.stage)) + ' • ' + pcs(o.pcs) + '</span>' + (Number(o.hold) ? ' <span class="pill st-hold">HOLD</span> <span class="small short">' + h(o.hold_reason) + '</span>' : '') + '</label>'; }).join('') || '<span class="muted">Koi open order nahi.</span>';
@@ -531,6 +539,124 @@ function vHoldList(v) {
       var rows = parseHoldPaste(val('lp')); if (!rows.length) return toast('Kuch paste nahi kiya', 'err');
       call('holdMatch', { rows: rows }).then(function (m) { match = m; drawMatch(); }).catch(fail);
     };
+
+    /* v73: Hold list -> Credit approval tab (order-stage & billing-stage credit-limit holds) */
+    Array.prototype.forEach.call(v.querySelectorAll('[data-hl-tab]'), function (b) {
+      b.onclick = function () {
+        curTab = b.getAttribute('data-hl-tab'); vHoldList._tab = curTab;
+        Array.prototype.forEach.call(v.querySelectorAll('[data-hl-tab]'), function (x) { x.classList.toggle('primary', x.getAttribute('data-hl-tab') === curTab); });
+        $('hlTabHold').classList.toggle('hidden', curTab !== 'hold');
+        $('hlTabCredit').classList.toggle('hidden', curTab !== 'credit');
+      };
+    });
+    (function mountCreditTab() {
+      var box = $('hlTabCredit'); if (!box) return;
+      var clSel = {}, salesSet = {};
+      clOrders.forEach(function (o) { if (o.salesman) salesSet[String(o.salesman)] = 1; });
+      var salesmen = Object.keys(salesSet).sort();
+      function clBrand(o) {
+        if (o.cl_brands) return String(o.cl_brands);
+        var bs = (o.lines || []).map(function (l) { return l.brand; }).filter(function (b, i, a) { return b && a.indexOf(b) === i; });
+        return bs.join(', ') || o.brand || '-';
+      }
+      function clStageLbl(o) {
+        var st = (o.stage === 'billed' && o.cl_stage === 'billing') ? 'Billing hold' : ('Order hold (' + stageLbl(o.stage) + ')');
+        var tag = o.cl_status === 'no_limit' ? 'No limit' : o.cl_status === 'rejected' ? 'Rejected' : 'Over limit';
+        return st + ' • ' + tag;
+      }
+      box.innerHTML = '<div class="row"><h2>💳 Credit approval</h2><span class="small muted" id="clCount" style="flex:0;white-space:nowrap">' + clOrders.length + ' held</span></div>' +
+        (!canClApp ? '<p class="small muted">Sirf Pandeyji ya Admin credit limit approve kar sakte hain (read-only view).</p>' : '<p class="small muted">Order-stage aur Billing-stage credit-limit hold orders select karke bulk ya single approve karein.</p>') +
+        '<div class="card">' +
+        '<div class="row" style="gap:8px;flex-wrap:wrap">' +
+        '<select id="clSales" style="flex:1;min-width:150px"><option value="">Sab salesmen</option>' + salesmen.map(function (s) { return '<option value="' + h(s) + '">' + h(s) + '</option>'; }).join('') + '</select>' +
+        '<input id="clSearch" placeholder="Dealer / order no / brand / salesman search" style="flex:2;min-width:180px">' +
+        '</div>' +
+        (canClApp ? '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">' +
+          '<label class="chk" style="margin:0"><input type="checkbox" id="clAll"> Sab select karein</label>' +
+          '<input id="clNote" placeholder="Approval note (optional)" style="flex:1;min-width:160px">' +
+          '<button type="button" class="good" id="clBulkBtn" disabled>✅ Approve selected (0)</button>' +
+          '</div>' : '') +
+        '</div>' +
+        '<div id="clList"></div>';
+      function filtered() {
+        var sm = val('clSales'), q = (val('clSearch') || '').toLowerCase();
+        return clOrders.filter(function (o) {
+          if (sm && String(o.salesman || '') !== sm) return false;
+          if (q && [o.dealer_name, ono(o), o.track_no, o.salesman, clBrand(o), o.cl_status, o.cl_stage].join(' ').toLowerCase().indexOf(q) < 0) return false;
+          return true;
+        });
+      }
+      function paintBtn(list) {
+        if (!canClApp) return;
+        var ids = list.filter(function (o) { return clSel[o.id]; }).map(function (o) { return o.id; });
+        var b = $('clBulkBtn');
+        if (b) { b.disabled = !ids.length; b.textContent = '✅ Approve selected (' + ids.length + ')'; }
+        var all = $('clAll');
+        if (all) all.checked = list.length > 0 && ids.length === list.length;
+      }
+      function drawCl() {
+        var list = filtered();
+        if ($('clCount')) $('clCount').textContent = list.length + (list.length !== clOrders.length ? ' / ' + clOrders.length : '') + ' held';
+        if (!list.length) {
+          $('clList').innerHTML = '<div class="card center muted">Koi credit-limit hold order nahi hai.</div>';
+          paintBtn([]); return;
+        }
+        $('clList').innerHTML = list.map(function (o) {
+          var ev = o.cl_est_val !== '' && o.cl_est_val != null ? inr(o.cl_est_val) : (o.ordered_value ? inr(o.ordered_value) : '-');
+          var lim = Number(o.cl_limit) > 0 ? inr(o.cl_limit) : 'No limit';
+          var used = o.cl_net_os !== '' && o.cl_net_os != null ? inr(o.cl_net_os) : '-';
+          var dt = o.order_date ? dmy(o.order_date) : (o.created_at ? ftm(o.created_at) : '-');
+          return '<div class="card" style="padding:10px;margin-bottom:8px"><div style="display:flex;gap:10px;align-items:flex-start">' +
+            (canClApp ? '<input type="checkbox" class="clPick" data-id="' + o.id + '" style="width:auto;margin-top:4px"' + (clSel[o.id] ? ' checked' : '') + ' aria-label="Select order">' : '') +
+            '<div style="flex:1">' +
+            '<div class="row" style="gap:6px;align-items:center"><div style="flex:1"><a href="#/o/' + o.id + '"><b>' + h(o.dealer_name) + '</b></a> <span class="small muted">' + h(ono(o)) + '</span></div>' +
+            (canClApp ? '<button type="button" class="sm good" data-cl-one="' + o.id + '" style="flex:0;white-space:nowrap">✅ Approve</button>' : '') + '</div>' +
+            '<div class="small muted">Salesman: <b>' + h(o.salesman || '-') + '</b> • Brand: <b>' + h(clBrand(o)) + '</b> • Date: ' + h(dt) + '</div>' +
+            '<div class="small">Est value: <b>' + h(ev) + '</b> • Limit: <b>' + h(lim) + '</b> • Used / OS: <b>' + h(used) + '</b></div>' +
+            '<div class="small"><span class="pill st-hold">' + h(clStageLbl(o)) + '</span></div>' +
+            '</div></div></div>';
+        }).join('');
+        if (canClApp) {
+          Array.prototype.forEach.call($('clList').querySelectorAll('.clPick'), function (c) {
+            c.onchange = function () { var id = Number(c.getAttribute('data-id')); if (c.checked) clSel[id] = 1; else delete clSel[id]; paintBtn(list); };
+          });
+          Array.prototype.forEach.call($('clList').querySelectorAll('[data-cl-one]'), function (b) {
+            b.onclick = function () {
+              var id = Number(b.getAttribute('data-cl-one'));
+              var o = clOrders.filter(function (x) { return Number(x.id) === id; })[0];
+              if (!o) return;
+              if (!confirm('Credit approve karein?\n' + o.dealer_name + ' • ' + ono(o))) return;
+              b.disabled = true;
+              call('creditApprove', { id: id, note: val('clNote') }).then(function () {
+                cacheClear(); toast(o.dealer_name + ' approved ✔'); vHoldList(v);
+              }).catch(function (e) { b.disabled = false; fail(e); });
+            };
+          });
+        }
+        paintBtn(list);
+      }
+      $('clSales').onchange = drawCl;
+      $('clSearch').oninput = debounce(drawCl, 150);
+      if (canClApp) {
+        $('clAll').onchange = function () {
+          var on = this.checked, list = filtered();
+          list.forEach(function (o) { if (on) clSel[o.id] = 1; else delete clSel[o.id]; });
+          drawCl();
+        };
+        $('clBulkBtn').onclick = function () {
+          var list = filtered().filter(function (o) { return clSel[o.id]; });
+          if (!list.length) return toast('Orders select karein', 'err');
+          if (!confirm(list.length + ' orders credit limit approve karein?')) return;
+          var btn = this; btn.disabled = true;
+          call('bulkCreditApprove', { ids: list.map(function (o) { return o.id; }), note: val('clNote') }).then(function (res) {
+            cacheClear();
+            toast((res.approved || 0) + ' orders credit approved ✔' + (res.errors && res.errors.length ? ' (' + res.errors.length + ' skipped)' : ''));
+            vHoldList(v);
+          }).catch(function (e) { btn.disabled = false; fail(e); });
+        };
+      }
+      drawCl();
+    })();
   }).catch(function (e) { if (/Unknown action/i.test(String(e && e.message || e))) { v.innerHTML = '<div class="card center muted">Hold list abhi chalu nahi hai (server update baaki hai). Thodi der baad try karein.</div>'; return; } fail(e); });
 }
 
@@ -1259,58 +1385,18 @@ function vQueue(v) {
         if (openP.length) pendHead = '<div class="card" style="border-color:var(--danger, #c0392b)"><h3>Is dealer ke leftover pending (' + openP.length + ')</h3><p class="small muted">' + (hasPendingChild() ? 'Execute pending se is dealer ka naya order banega.' : 'Pending executed se yahi order picking par jaayega.') + ' Combined baaki <b>' + pcs(dealerPend.remaining) + '</b>.</p>' + openP.map(leftoverCard).join('') + '</div>';
       }
       $('qn').textContent = f.length + (r || dq || qs || qh || qb ? ' / ' + list.length : '');
-      var canBulkCl = isClApprover() && f.some(clBlocked); /* v72: bulk credit approve */
-      var showBulkBar = canFwd || canBP || canBPu || canMD || canBulkCl;
       $('qsum').innerHTML = (bits.length ? bits.join(' · ') + ': ' : 'Sab: ') + '<b>' + f.length + '</b> orders, <b>' + pcs(tp) + '</b>' + pcSplitHtml(f, qs) +
         (canMark ? ' · <button type="button" class="sm primary" id="qmd">Mark duplicate</button> <span class="small muted">2+ orders select karke mark karein</span>' : '') +
-        (showBulkBar ? '<div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px;align-items:center"><label class="chk" style="margin:0"><input type="checkbox" id="qall"> Sab dikh rahe select karein (' + f.length + ')</label>' +
-          (canBulkCl ? '<button type="button" class="sm good" id="qclapp" disabled>✅ Bulk Credit Approve (0)</button>' : '') +
-          (canFwd || canBP || canBPu ? '<button type="button" class="sm good" id="qfwd" disabled>➡ Forward</button>' : '') +
-          (canACP ? '<button type="button" class="sm" id="qacp">👤 Checker & Packer assign</button>' : '') +
-          (canMD ? '<button type="button" class="sm" id="qmdl">✅ Mark Delivered</button>' : '') + '</div>' : '');
-      lazyList($('qlst'), f, function (o) { var c = card(o, canMark || showBulkBar, (qs === 'packing' || (qs === 'checkpack' && o.stage === 'billed')) ? packingDeliverBtn(o) : ''); return fwdSel[o.id] ? c.replace('class="qsel" data-id="' + o.id + '"', 'class="qsel" data-id="' + o.id + '" checked') : c; }, { head: pendHead, empty: pendHead ? '' : '<div class="card center muted">' + ((r || dq || qs || qh || qb) ? 'Is filter mein koi order nahi.' : 'Abhi koi kaam nahi. Pack ho chuke orders Ready for despatch tab mein hain.') + '</div>',
+        (canFwd || canBP || canBPu || canMD ? '<div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px;align-items:center"><label class="chk" style="margin:0"><input type="checkbox" id="qall"> Sab dikh rahe select karein (' + f.length + ')</label>' + (canFwd || canBP || canBPu ? '<button type="button" class="sm good" id="qfwd" disabled>➡ Forward</button>' : '') + (canACP ? '<button type="button" class="sm" id="qacp">👤 Checker & Packer assign</button>' : '') + (canMD ? '<button type="button" class="sm" id="qmdl">✅ Mark Delivered</button>' : '') + '</div>' : '');
+      lazyList($('qlst'), f, function (o) { var c = card(o, canMark || canFwd || canBP || canBPu || canMD, (qs === 'packing' || (qs === 'checkpack' && o.stage === 'billed')) ? packingDeliverBtn(o) : ''); return fwdSel[o.id] ? c.replace('class="qsel" data-id="' + o.id + '"', 'class="qsel" data-id="' + o.id + '" checked') : c; }, { head: pendHead, empty: pendHead ? '' : '<div class="card center muted">' + ((r || dq || qs || qh || qb) ? 'Is filter mein koi order nahi.' : 'Abhi koi kaam nahi. Pack ho chuke orders Ready for despatch tab mein hain.') + '</div>',
         after: function (el) { if (qs === 'packing' || qs === 'checkpack') bindDirectDeliver(el, f, function () { vQueue(v); }); } });
-      function paintClBtn() {
-        var b = $('qclapp'); if (!b) return;
-        var clSel = f.filter(function (o) { return fwdSel[o.id] && clBlocked(o); });
-        b.disabled = !clSel.length;
-        b.textContent = '✅ Bulk Credit Approve (' + clSel.length + ')';
-      }
-      if (canFwd || canBP || canBPu) {
-        bindBulkFwd(f, function () { vQueue(v); }, canBP, canBPu);
-        if (canBulkCl) {
-          var prevOc = $('qlst').onchange, prevAll = $('qall').onchange;
-          $('qlst').onchange = function (e) { if (prevOc) prevOc.call(this, e); paintClBtn(); };
-          $('qall').onchange = function (e) { if (prevAll) prevAll.call(this, e); paintClBtn(); };
-          paintClBtn();
-        }
-      } else if (canMD || canBulkCl) {
-        var byIdM = {}; f.forEach(function (o) { byIdM[o.id] = o; });
-        $('qlst').onchange = function (e) { var x = e.target; if (!x || !x.classList || !x.classList.contains('qsel')) return; var id = Number(x.dataset.id); if (!byIdM[id]) return; if (x.checked) fwdSel[id] = 1; else delete fwdSel[id]; paintClBtn(); };
-        $('qall').onchange = function () { var on = this.checked; f.forEach(function (o) { if (on) fwdSel[o.id] = 1; else delete fwdSel[o.id]; }); Array.prototype.forEach.call($('qlst').querySelectorAll('.qsel'), function (x) { x.checked = on; }); paintClBtn(); };
-        paintClBtn();
-      }
-      if (canBulkCl && $('qclapp')) {
-        $('qclapp').onclick = function () {
-          var clSel = f.filter(function (o) { return fwdSel[o.id] && clBlocked(o); });
-          if (!clSel.length) return toast('Credit approval wale orders select karein', 'err');
-          var d = sheet('<h3>✅ Bulk Credit Limit Approve (' + clSel.length + ')</h3>' +
-            '<div class="small" style="max-height:200px;overflow:auto;margin:6px 0;border:1px solid #eee;border-radius:8px;padding:6px 8px">' +
-            clSel.map(function (o) { return '<div style="padding:3px 0;border-bottom:1px solid #f4f4f4"><b>' + h(o.dealer_name) + '</b> <span class="muted">' + h(ono(o)) + '</span>' + (o.cl_brands ? ' • ' + h(o.cl_brands) : '') + '</div>'; }).join('') +
-            '</div><label>Approval note (optional)</label><input id="bcln" placeholder="e.g. Approved by Pandeyji / payment promised">' +
-            '<div class="row" style="margin-top:10px;gap:8px"><button class="good" id="bclok">Approve ' + clSel.length + ' orders</button><button id="bclx">Cancel</button></div>');
-          d.querySelector('#bclx').onclick = function () { d.remove(); };
-          d.querySelector('#bclok').onclick = function () {
-            var btn = this; btn.disabled = true;
-            call('bulkCreditApprove', { ids: clSel.map(function (o) { return o.id; }), note: d.querySelector('#bcln').value.trim() }).then(function (res) {
-              d.remove(); cacheClear(); fwdSel = {}; fwdSel._qs = qs;
-              toast(res.approved + ' orders credit approved ✔' + (res.errors && res.errors.length ? ' (' + res.errors.length + ' skipped)' : ''));
-              vQueue(v);
-            }).catch(function (e) { btn.disabled = false; fail(e); });
-          };
-        };
-      }
+      if (canFwd || canBP || canBPu) bindBulkFwd(f, function () { vQueue(v); }, canBP, canBPu);
       if (canMD) {
+        if (!(canFwd || canBP || canBPu)) {
+          var byIdM = {}; f.forEach(function (o) { byIdM[o.id] = o; });
+          $('qlst').onchange = function (e) { var x = e.target; if (!x || !x.classList || !x.classList.contains('qsel')) return; var id = Number(x.dataset.id); if (!byIdM[id]) return; if (x.checked) fwdSel[id] = 1; else delete fwdSel[id]; };
+          $('qall').onchange = function () { var on = this.checked; f.forEach(function (o) { if (on) fwdSel[o.id] = 1; else delete fwdSel[o.id]; }); Array.prototype.forEach.call($('qlst').querySelectorAll('.qsel'), function (x) { x.checked = on; }); };
+        }
         $('qmdl').onclick = function () { var c = f.filter(function (o) { return fwdSel[o.id]; }); if (!c.length) return toast('Order select karein', 'err'); openMgrDeliver(c, function () { fwdSel = {}; fwdSel._qs = qs; vQueue(v); }); };
       }
       if (canACP && $('qacp')) $('qacp').onclick = function () { var c = f.filter(function (o) { return fwdSel[o.id]; }); if (!c.length) return toast('Order select karein', 'err'); openAssignCP(c, function () { fwdSel = {}; fwdSel._qs = qs; vQueue(v); }); };
